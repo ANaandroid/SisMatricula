@@ -1,0 +1,201 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\EstadoEstudiante;
+use App\Enums\EstadoMatricula;
+use App\Enums\Rol;
+use App\Enums\TipoDetalle;
+use App\Enums\TipoPago;
+use App\Exceptions\ReglaNegocioException;
+use App\Models\Estudiante;
+use App\Models\FichaNota;
+use App\Models\Matricula;
+use App\Models\Periodo;
+use App\Models\User;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Support\Facades\DB;
+
+class MatriculaService
+{
+    public function __construct(
+        private FichaNotasService $fichas,
+        private AuditoriaService $auditoria,
+    ) {
+    }
+
+    /**
+     * Paso 1 del CU-07: verifica período (RB-01), condición del estudiante (RB-11),
+     * genera la ficha de notas si es regular (RB-04) y asigna los cursos del ciclo (RB-02).
+     *
+     * @return array{periodo: Periodo, existente: ?Matricula, esIngresante: bool, ficha: ?FichaNota, cursos: \Illuminate\Support\Collection, desaprobados: \Illuminate\Support\Collection}
+     */
+    public function prepararMatricula(Estudiante $estudiante): array
+    {
+        $periodo = Periodo::activo()->first();
+        if (! $periodo || ! $periodo->matriculaAbierta()) {
+            throw new ReglaNegocioException('La matrícula no está disponible: no hay un período activo o está fuera de las fechas de matrícula (RB-01).');
+        }
+
+        if ($estudiante->estado === EstadoEstudiante::RETIRADO) {
+            throw new ReglaNegocioException('No procede la matrícula: el estudiante fue retirado por tener 5 cursos desaprobados pendientes (RB-11).');
+        }
+        if ($estudiante->estado !== EstadoEstudiante::ACTIVO) {
+            throw new ReglaNegocioException('No procede la matrícula: el estudiante no se encuentra activo.');
+        }
+
+        $existente = $estudiante->matriculas()->where('periodo_id', $periodo->id)->first();
+        $esIngresante = $estudiante->esIngresante();
+        $ficha = null;
+        $desaprobados = collect();
+
+        if (! $esIngresante) {
+            $anterior = $periodo->periodoAnterior();
+            if (! $anterior) {
+                throw new ReglaNegocioException('No existe un período anterior para generar la ficha de notas (RB-04).');
+            }
+            $ficha = $this->fichas->generar($estudiante, $anterior);
+            $desaprobados = $estudiante->cursosDesaprobados();
+
+            if (! $estudiante->esApto()) {
+                throw new ReglaNegocioException('No procede la matrícula: tiene más de 4 cursos desaprobados pendientes (RB-11).');
+            }
+        }
+
+        $cursos = $estudiante->programa->cursosDelCiclo($estudiante->ciclo_actual);
+        $desaprobados = $desaprobados->reject(fn ($c) => $cursos->contains('id', $c->id))->values();
+
+        return compact('periodo', 'existente', 'esIngresante', 'ficha', 'cursos', 'desaprobados');
+    }
+
+    /** Paso 2 del CU-07: crea la matrícula «pendiente» con sus detalles en una transacción. */
+    public function registrar(Estudiante $estudiante, array $cursosRepitencia = []): Matricula
+    {
+        $datos = $this->prepararMatricula($estudiante);
+
+        if ($datos['existente']) {
+            throw new ReglaNegocioException('Ya existe una matrícula registrada en el período '.$datos['periodo']->nombre.'.');
+        }
+        if ($datos['cursos']->isEmpty()) {
+            throw new ReglaNegocioException('El plan de estudios no tiene cursos activos para el ciclo '.$estudiante->ciclo_actual.'.');
+        }
+
+        $permitidos = $datos['desaprobados']->pluck('id')->map(fn ($id) => (int) $id);
+        $cursosRepitencia = collect($cursosRepitencia)->map(fn ($id) => (int) $id)->unique();
+        if ($cursosRepitencia->diff($permitidos)->isNotEmpty()) {
+            throw new ReglaNegocioException('Solo puede elegir como repitencia cursos que tiene desaprobados (RF-10).');
+        }
+
+        return DB::transaction(function () use ($estudiante, $datos, $cursosRepitencia) {
+            $matricula = Matricula::create([
+                'estudiante_id' => $estudiante->id,
+                'periodo_id' => $datos['periodo']->id,
+                'ciclo' => $estudiante->ciclo_actual,
+                'estado' => EstadoMatricula::PENDIENTE,
+                'fecha_matricula' => now(),
+            ]);
+
+            foreach ($datos['cursos'] as $curso) {
+                $matricula->detalles()->create(['curso_id' => $curso->id, 'tipo' => TipoDetalle::REGULAR]);
+            }
+            foreach ($cursosRepitencia as $cursoId) {
+                $matricula->detalles()->create(['curso_id' => $cursoId, 'tipo' => TipoDetalle::REPITENCIA]);
+            }
+
+            $this->auditoria->registrar('registrar_matricula', $matricula, 'Ciclo '.$matricula->ciclo.', '.$cursosRepitencia->count().' curso(s) de repitencia');
+
+            return $matricula;
+        });
+    }
+
+    /**
+     * RB-12: montos fijados por el sistema para una matrícula.
+     *
+     * @return array<string, float> tipo de pago => monto
+     */
+    public function montosRequeridos(Matricula $matricula): array
+    {
+        $montos = config('matriculas.montos');
+        $esRegular = $matricula->estudiante->matriculas()
+            ->where('id', '!=', $matricula->id)
+            ->where('estado', EstadoMatricula::CONFIRMADA->value)
+            ->exists();
+
+        $out = [];
+        if ($esRegular) {
+            $out[TipoPago::FICHA_NOTAS->value] = $montos['ficha_notas'];
+        }
+        $out[TipoPago::MATRICULA->value] = $montos['matricula'];
+
+        // Repitencia: cada curso cuesta según sus créditos (créditos × monto por crédito).
+        $creditos = (int) $matricula->detalles()
+            ->where('tipo', TipoDetalle::REPITENCIA->value)
+            ->join('cursos', 'cursos.id', '=', 'matricula_detalles.curso_id')
+            ->sum('cursos.creditos');
+        if ($creditos > 0 && $montos['repitencia_por_credito'] > 0) {
+            $out[TipoPago::REPITENCIA->value] = self::costoRepitencia($creditos);
+        }
+
+        return $out;
+    }
+
+    /** RB-12: costo de repitencia para una cantidad de créditos. */
+    public static function costoRepitencia(int $creditos): float
+    {
+        return round($creditos * (float) config('matriculas.montos.repitencia_por_credito'), 2);
+    }
+
+    /** RB-05 / RF-17: solo se confirma una matrícula pagada. */
+    public function confirmar(Matricula $matricula): void
+    {
+        if ($matricula->estado !== EstadoMatricula::PAGADA) {
+            throw new ReglaNegocioException('Solo se puede confirmar una matrícula cuyo pago esté confirmado (RB-05).');
+        }
+        $matricula->update(['estado' => EstadoMatricula::CONFIRMADA]);
+        $this->auditoria->registrar('confirmar_matricula', $matricula);
+    }
+
+    public function observar(Matricula $matricula, string $motivo): void
+    {
+        if ($matricula->estado !== EstadoMatricula::PAGADA) {
+            throw new ReglaNegocioException('Solo se puede observar una matrícula pagada.');
+        }
+        $matricula->update(['estado' => EstadoMatricula::OBSERVADA, 'observaciones' => $motivo]);
+        $this->auditoria->registrar('observar_matricula', $matricula, $motivo);
+    }
+
+    /** RB-15: la matrícula observada vuelve a «pendiente» cuando el estudiante subsana. */
+    public function subsanar(Matricula $matricula, PagoService $pagos): void
+    {
+        if ($matricula->estado !== EstadoMatricula::OBSERVADA) {
+            throw new ReglaNegocioException('La matrícula no tiene observaciones por subsanar.');
+        }
+        $matricula->update(['estado' => EstadoMatricula::PENDIENTE]);
+        $this->auditoria->registrar('subsanar_matricula', $matricula);
+        $pagos->evaluarMatricula($matricula->refresh());
+    }
+
+    /** RB-15: una matrícula confirmada solo la anula el Administrador. */
+    public function anular(Matricula $matricula, string $motivo, User $usuario): void
+    {
+        if ($matricula->estado === EstadoMatricula::ANULADA) {
+            throw new ReglaNegocioException('La matrícula ya está anulada.');
+        }
+        if ($matricula->estado === EstadoMatricula::CONFIRMADA && ! $usuario->tieneRol(Rol::ADMIN)) {
+            throw new ReglaNegocioException('Una matrícula confirmada solo puede anularla el Administrador (RB-15).');
+        }
+        $matricula->update(['estado' => EstadoMatricula::ANULADA, 'observaciones' => $motivo]);
+        $this->auditoria->registrar('anular_matricula', $matricula, $motivo);
+    }
+
+    /** RF-13: ficha de matrícula en PDF, solo para matrículas confirmadas. */
+    public function generarFichaPdf(Matricula $matricula): \Barryvdh\DomPDF\PDF
+    {
+        if ($matricula->estado !== EstadoMatricula::CONFIRMADA) {
+            throw new ReglaNegocioException('La ficha de matrícula solo se emite para matrículas confirmadas (RF-13).');
+        }
+        $matricula->load(['estudiante.programa', 'periodo', 'detalles.curso']);
+
+        return Pdf::loadView('pdf.ficha_matricula', ['matricula' => $matricula]);
+    }
+}

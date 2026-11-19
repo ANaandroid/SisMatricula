@@ -1,0 +1,132 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\EstadoMatricula;
+use App\Enums\EstadoPago;
+use App\Enums\TipoPago;
+use App\Exceptions\ReglaNegocioException;
+use App\Models\Matricula;
+use App\Models\Pago;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+
+class PagoService
+{
+    public function __construct(
+        private MatriculaService $matriculas,
+        private AuditoriaService $auditoria,
+    ) {
+    }
+
+    /**
+     * Conceptos que aún no tienen un pago pendiente o confirmado.
+     *
+     * @return array<string, float>
+     */
+    public function conceptosPendientes(Matricula $matricula): array
+    {
+        $cubiertos = $matricula->pagos()
+            ->whereIn('estado', [EstadoPago::PENDIENTE->value, EstadoPago::CONFIRMADO->value])
+            ->pluck('tipo')
+            ->map(fn (TipoPago $t) => $t->value)
+            ->all();
+
+        return array_diff_key($this->matriculas->montosRequeridos($matricula), array_flip($cubiertos));
+    }
+
+    /** RF-11: el estudiante registra el voucher; se crea un pago «pendiente» por concepto. */
+    public function registrar(Matricula $matricula, string $nOperacion, UploadedFile $archivo): array
+    {
+        if ($matricula->estado !== EstadoMatricula::PENDIENTE) {
+            throw new ReglaNegocioException('Solo se registran pagos de matrículas pendientes.');
+        }
+        $conceptos = $this->conceptosPendientes($matricula);
+        if ($conceptos === []) {
+            throw new ReglaNegocioException('No hay conceptos por pagar: sus pagos ya están en verificación o confirmados.');
+        }
+
+        $ruta = $archivo->store('vouchers/'.$matricula->estudiante_id, 'local');
+
+        $pagos = DB::transaction(function () use ($matricula, $conceptos, $nOperacion, $ruta) {
+            $creados = [];
+            foreach ($conceptos as $tipo => $monto) {
+                $creados[] = $pago = Pago::create([
+                    'estudiante_id' => $matricula->estudiante_id,
+                    'periodo_id' => $matricula->periodo_id,
+                    'matricula_id' => $matricula->id,
+                    'tipo' => $tipo,
+                    'monto' => $monto,
+                    'fecha_pago' => now(),
+                    'n_operacion' => $nOperacion,
+                    'comprobante' => $ruta,
+                    'estado' => EstadoPago::PENDIENTE,
+                ]);
+                $this->auditoria->registrar('registrar_pago', $pago, TipoPago::from($tipo)->label().' S/ '.number_format($monto, 2));
+            }
+
+            return $creados;
+        });
+
+        Log::info('Pago registrado para verificación de Tesorería', ['matricula' => $matricula->id, 'operacion' => $nOperacion]);
+
+        return $pagos;
+    }
+
+    /** RF-12, RB-05, RB-10: Tesorería confirma; si todo está pagado la matrícula pasa a «pagada». */
+    public function confirmar(Pago $pago): void
+    {
+        $this->asegurarPendiente($pago);
+
+        DB::transaction(function () use ($pago) {
+            $pago->update(['estado' => EstadoPago::CONFIRMADO, 'motivo_rechazo' => null]);
+            $this->auditoria->registrar('confirmar_pago', $pago);
+            if ($pago->matricula) {
+                $this->evaluarMatricula($pago->matricula);
+            }
+        });
+
+        $this->notificar($pago, 'Su pago de '.$pago->tipo->label().' fue confirmado por Tesorería.');
+    }
+
+    public function rechazar(Pago $pago, string $motivo): void
+    {
+        $this->asegurarPendiente($pago);
+
+        $pago->update(['estado' => EstadoPago::RECHAZADO, 'motivo_rechazo' => $motivo]);
+        $this->auditoria->registrar('rechazar_pago', $pago, $motivo);
+        $this->notificar($pago, 'Su pago de '.$pago->tipo->label().' fue rechazado. Motivo: '.$motivo.'. Registre un nuevo comprobante.');
+    }
+
+    public function evaluarMatricula(Matricula $matricula): void
+    {
+        if ($matricula->estado !== EstadoMatricula::PENDIENTE) {
+            return;
+        }
+        $requeridos = array_keys($this->matriculas->montosRequeridos($matricula));
+        $confirmados = $matricula->pagos()->where('estado', EstadoPago::CONFIRMADO->value)
+            ->pluck('tipo')->map(fn (TipoPago $t) => $t->value)->all();
+
+        if (array_diff($requeridos, $confirmados) === []) {
+            $matricula->update(['estado' => EstadoMatricula::PAGADA]);
+            $this->auditoria->registrar('matricula_pagada', $matricula);
+        }
+    }
+
+    private function asegurarPendiente(Pago $pago): void
+    {
+        if ($pago->estado !== EstadoPago::PENDIENTE) {
+            throw new ReglaNegocioException('El pago ya fue procesado.');
+        }
+    }
+
+    private function notificar(Pago $pago, string $mensaje): void
+    {
+        $correo = $pago->estudiante?->user?->email;
+        if ($correo) {
+            Mail::raw($mensaje, fn ($m) => $m->to($correo)->subject('IESTP-ESPINAR · Estado de su pago'));
+        }
+    }
+}

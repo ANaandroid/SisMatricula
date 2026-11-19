@@ -1,0 +1,64 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Exceptions\ReglaNegocioException;
+use App\Http\Requests\StorePagoRequest;
+use App\Models\Matricula;
+use App\Models\Pago;
+use App\Services\PagoService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+/** CU-10 / RF-11: el estudiante registra su pago con voucher. */
+class PagoController extends Controller
+{
+    public function __construct(private PagoService $servicio)
+    {
+    }
+
+    public function index(Request $request): View
+    {
+        $pagos = $request->user()->estudiante->pagos()->with('periodo')->latest('fecha_pago')->get();
+
+        return view('pagos.index', compact('pagos'));
+    }
+
+    public function create(Matricula $matricula): View
+    {
+        $this->authorize('view', $matricula);
+        $matricula->load(['periodo', 'pagos']);
+
+        return view('pagos.create', [
+            'matricula' => $matricula,
+            'conceptos' => $this->servicio->conceptosPendientes($matricula),
+            'costoRepitencia' => config('matriculas.montos.repitencia_por_credito'),
+            'repitencias' => $matricula->detalles()->where('tipo', 'repitencia')->count(),
+        ]);
+    }
+
+    public function store(StorePagoRequest $request): RedirectResponse
+    {
+        $matricula = Matricula::findOrFail($request->integer('matricula_id'));
+        $this->authorize('view', $matricula);
+        try {
+            $this->servicio->registrar($matricula, $request->string('n_operacion'), $request->file('comprobante'));
+        } catch (ReglaNegocioException $e) {
+            return back()->withInput()->with('error', $e->getMessage());
+        }
+
+        return redirect()->route('matriculas.show', $matricula)->with('success', 'Pago registrado. Tesorería verificará su comprobante.');
+    }
+
+    /** Descarga del voucher desde el almacenamiento privado (PagoPolicy). */
+    public function comprobante(Pago $pago): StreamedResponse
+    {
+        $this->authorize('view', $pago);
+        abort_unless(Storage::disk('local')->exists($pago->comprobante), 404);
+
+        return Storage::disk('local')->download($pago->comprobante);
+    }
+}
