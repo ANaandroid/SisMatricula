@@ -22,6 +22,7 @@ class MatriculaService
     public function __construct(
         private FichaNotasService $fichas,
         private AuditoriaService $auditoria,
+        private NotificacionService $notificaciones,
     ) {
     }
 
@@ -225,6 +226,10 @@ class MatriculaService
         }
         $matricula->update(['estado' => EstadoMatricula::CONFIRMADA]);
         $this->auditoria->registrar('confirmar_matricula', $matricula);
+        $this->notificaciones->avisar($matricula->estudiante, 'Matrícula confirmada', [
+            'Secretaría Académica confirmó su matrícula del período '.$matricula->periodo->nombre.' (ciclo '.$matricula->ciclo.').',
+            'Ya puede descargar su ficha de matrícula en PDF desde el sistema.',
+        ], route('matriculas.show', $matricula), 'Descargar mi ficha');
     }
 
     public function observar(Matricula $matricula, string $motivo): void
@@ -234,6 +239,10 @@ class MatriculaService
         }
         $matricula->update(['estado' => EstadoMatricula::OBSERVADA, 'observaciones' => $motivo]);
         $this->auditoria->registrar('observar_matricula', $matricula, $motivo);
+        $this->notificaciones->avisar($matricula->estudiante, 'Matrícula observada', [
+            'Secretaría Académica observó su matrícula del período '.$matricula->periodo->nombre.'.',
+            'Subsane la observación y luego pulse «Ya subsané la observación» en el sistema.',
+        ], route('matriculas.show', $matricula), 'Ver la observación', 'Observación: '.$motivo);
     }
 
     /** RB-15: la matrícula observada vuelve a «pendiente» cuando el estudiante subsana. */
@@ -258,6 +267,10 @@ class MatriculaService
         }
         $matricula->update(['estado' => EstadoMatricula::ANULADA, 'observaciones' => $motivo]);
         $this->auditoria->registrar('anular_matricula', $matricula, $motivo);
+        $this->notificaciones->avisar($matricula->estudiante, 'Matrícula anulada', [
+            'Su matrícula del período '.$matricula->periodo->nombre.' fue anulada.',
+            'Si cree que es un error, acérquese a Secretaría Académica.',
+        ], null, null, 'Motivo: '.$motivo);
     }
 
     /** RF-23: código de verificación de la ficha (no se puede adivinar sin la APP_KEY). */

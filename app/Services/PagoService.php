@@ -11,7 +11,6 @@ use App\Models\Pago;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 
 class PagoService
@@ -19,6 +18,7 @@ class PagoService
     public function __construct(
         private MatriculaService $matriculas,
         private AuditoriaService $auditoria,
+        private NotificacionService $notificaciones,
     ) {
     }
 
@@ -139,7 +139,7 @@ class PagoService
             }
         });
 
-        $this->notificar($pago, 'Su pago de '.$pago->tipo->label().' fue confirmado por Tesorería.');
+        $this->avisarSiTerminoRevision($pago);
     }
 
     public function rechazar(Pago $pago, string $motivo): void
@@ -148,7 +148,7 @@ class PagoService
 
         $pago->update(['estado' => EstadoPago::RECHAZADO, 'motivo_rechazo' => $motivo]);
         $this->auditoria->registrar('rechazar_pago', $pago, $motivo);
-        $this->notificar($pago, 'Su pago de '.$pago->tipo->label().' fue rechazado. Motivo: '.$motivo.'. Registre un nuevo comprobante.');
+        $this->avisarSiTerminoRevision($pago);
     }
 
     public function evaluarMatricula(Matricula $matricula): void
@@ -173,11 +173,31 @@ class PagoService
         }
     }
 
-    private function notificar(Pago $pago, string $mensaje): void
+    /**
+     * RF-24: un solo correo por voucher, cuando Tesorería terminó de revisar todos sus conceptos.
+     */
+    private function avisarSiTerminoRevision(Pago $pago): void
     {
-        $correo = $pago->estudiante?->user?->email;
-        if ($correo) {
-            Mail::raw($mensaje, fn ($m) => $m->to($correo)->subject('IESTP-ESPINAR · Estado de su pago'));
+        $delVoucher = Pago::where('matricula_id', $pago->matricula_id)->where('comprobante', $pago->comprobante)->get();
+        if ($delVoucher->contains(fn (Pago $p) => $p->estado === EstadoPago::PENDIENTE)) {
+            return;
         }
+        $rechazados = $delVoucher->filter(fn (Pago $p) => $p->estado === EstadoPago::RECHAZADO);
+        $url = $pago->matricula_id ? route('matriculas.show', $pago->matricula_id) : route('pagos.index');
+
+        if ($rechazados->isEmpty()) {
+            $this->notificaciones->avisar($pago->estudiante, 'Pago confirmado', [
+                'Tesorería verificó su pago con N.° de operación '.$pago->n_operacion.' por S/ '.number_format((float) $delVoucher->sum('monto'), 2).'.',
+                'Ahora Secretaría Académica revisará su matrícula. Le avisaremos cuando esté confirmada.',
+            ], $url, 'Ver mi matrícula');
+
+            return;
+        }
+
+        $this->notificaciones->avisar($pago->estudiante, 'Pago rechazado', [
+            'Tesorería no pudo validar su pago con N.° de operación '.$pago->n_operacion.'.',
+            'Conceptos rechazados: '.$rechazados->map(fn (Pago $p) => $p->tipo->label().' (S/ '.number_format((float) $p->monto, 2).')')->implode(', ').'.',
+            'Ingrese al sistema y registre un nuevo comprobante.',
+        ], $url, 'Registrar nuevo comprobante', 'Motivo: '.$rechazados->first()->motivo_rechazo);
     }
 }
