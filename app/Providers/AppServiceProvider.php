@@ -64,6 +64,7 @@ class AppServiceProvider extends ServiceProvider
                 ['text' => 'Programas de estudio', 'route' => 'programas.index', 'icon' => 'bi bi-mortarboard', 'can' => 'menu-admin'],
                 ['text' => 'Cursos (plan de estudios)', 'route' => 'cursos.index', 'icon' => 'bi bi-book', 'can' => 'menu-admin'],
                 ['text' => 'Usuarios y roles', 'route' => 'usuarios.index', 'icon' => 'bi bi-person-gear', 'can' => 'menu-admin'],
+                ['text' => 'Datos de pago', 'route' => 'configuracion.pagos', 'icon' => 'bi bi-qr-code', 'can' => 'menu-admin'],
                 ['text' => 'Auditoría', 'route' => 'auditoria.index', 'icon' => 'bi bi-shield-check', 'can' => 'menu-admin'],
             ],
         ]);

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuditoriaController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\ConfiguracionPagoController;
 use App\Http\Controllers\CursoController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EstudianteController;
@@ -32,6 +33,7 @@ Route::middleware(['auth', 'activo'])->group(function () {
     Route::get('/pagos/{pago}/comprobante', [PagoController::class, 'comprobante'])->name('pagos.comprobante');
     Route::get('/matriculas/{matricula}', [MatriculaController::class, 'show'])->whereNumber('matricula')->name('matriculas.show');
     Route::get('/fichas-notas/{ficha}', [MatriculaController::class, 'fichaNotas'])->name('fichas.notas');
+    Route::get('/pagos/qr', [ConfiguracionPagoController::class, 'qr'])->name('pagos.qr');
 
     // Estudiante
     Route::middleware('role:estudiante')->group(function () {
@@ -77,5 +79,7 @@ Route::middleware(['auth', 'activo'])->group(function () {
         Route::resource('programas', ProgramaController::class)->except('show');
         Route::resource('cursos', CursoController::class)->except('show');
         Route::get('/auditoria', [AuditoriaController::class, 'index'])->name('auditoria.index');
+        Route::get('/configuracion/pagos', [ConfiguracionPagoController::class, 'edit'])->name('configuracion.pagos');
+        Route::put('/configuracion/pagos', [ConfiguracionPagoController::class, 'update'])->name('configuracion.pagos.update');
     });
 });

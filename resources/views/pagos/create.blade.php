@@ -19,7 +19,10 @@
                 <li class="list-group-item d-flex justify-content-between fw-bold"><span>TOTAL A PAGAR</span><span>S/ {{ number_format(array_sum($conceptos), 2) }}</span></li>
             </ul>
         </div>
-        <p class="small text-muted mt-2">Pague en la entidad financiera o billetera digital y adjunte el voucher. Tesorería lo verificará (RB-10).</p>
+        @if ($conceptos)
+            @include('pagos.partials.datos-pago', ['total' => array_sum($conceptos), 'dni' => $matricula->estudiante->dni])
+        @endif
+        <p class="small text-muted mt-2">Tesorería verificará su comprobante contra el estado de cuenta (RB-10).</p>
     </div>
     <div class="col-lg-7">
         @if ($conceptos)

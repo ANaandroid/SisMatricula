@@ -49,6 +49,19 @@ class PagoService
             throw new ReglaNegocioException('No hay conceptos por pagar: sus pagos ya están en verificación o confirmados.');
         }
 
+        // RB-17: un mismo N.° de operación no se usa en dos vouchers (fraude con capturas repetidas).
+        $nOperacion = self::normalizarOperacion($nOperacion);
+        if ($nOperacion === '') {
+            throw new ReglaNegocioException('Ingrese el N.° de operación del voucher.');
+        }
+        $duplicado = Pago::where('n_operacion', $nOperacion)
+            ->whereIn('estado', [EstadoPago::PENDIENTE->value, EstadoPago::CONFIRMADO->value])
+            ->exists();
+        if ($duplicado) {
+            Log::warning('N.° de operación duplicado', ['matricula' => $matricula->id, 'operacion' => $nOperacion]);
+            throw new ReglaNegocioException('El N.° de operación '.$nOperacion.' ya fue registrado en otro pago. Verifique su voucher o acérquese a Tesorería (RB-17).');
+        }
+
         $ruta = $archivo->store('vouchers/'.$matricula->estudiante_id, 'local');
 
         $pagos = DB::transaction(function () use ($matricula, $conceptos, $nOperacion, $ruta) {
@@ -74,6 +87,12 @@ class PagoService
         Log::info('Pago registrado para verificación de Tesorería', ['matricula' => $matricula->id, 'operacion' => $nOperacion]);
 
         return $pagos;
+    }
+
+    /** Quita espacios y guiones y pasa a mayúsculas: «00 123-456» y «00123456» son la misma operación. */
+    public static function normalizarOperacion(string $nOperacion): string
+    {
+        return strtoupper(preg_replace('/[\s\-]+/', '', $nOperacion));
     }
 
     /** RB-16 / RF-21: el estudiante retira su voucher mientras Tesorería no haya confirmado ningún pago. */
