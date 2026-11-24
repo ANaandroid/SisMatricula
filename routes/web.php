@@ -10,6 +10,7 @@ use App\Http\Controllers\EstudianteController;
 use App\Http\Controllers\MatriculaController;
 use App\Http\Controllers\NotaController;
 use App\Http\Controllers\PagoController;
+use App\Http\Controllers\PasswordController;
 use App\Http\Controllers\PeriodoController;
 use App\Http\Controllers\ProgramaController;
 use App\Http\Controllers\ReporteController;
@@ -27,11 +28,19 @@ Route::get('/verificar/{codigo}', VerificacionController::class)->middleware('th
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1')->name('login.attempt');
+
+    // RF-26: recuperación de contraseña (rutas que usa la plantilla de AdminLTE)
+    Route::get('/password/reset', [PasswordController::class, 'solicitar'])->name('password.request');
+    Route::post('/password/email', [PasswordController::class, 'enviarEnlace'])->middleware('throttle:3,1')->name('password.email');
+    Route::get('/password/reset/{token}', [PasswordController::class, 'formulario'])->name('password.reset');
+    Route::post('/password/reset', [PasswordController::class, 'restablecer'])->middleware('throttle:5,1')->name('password.update');
 });
 
 Route::middleware(['auth', 'activo'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/perfil', [PasswordController::class, 'perfil'])->name('perfil');
+    Route::put('/perfil/password', [PasswordController::class, 'cambiar'])->middleware('throttle:5,1')->name('perfil.password');
 
     // Comprobantes y fichas (autorizados por Policy)
     Route::get('/pagos/{pago}/comprobante', [PagoController::class, 'comprobante'])->name('pagos.comprobante');

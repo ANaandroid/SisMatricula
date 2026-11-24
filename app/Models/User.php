@@ -29,6 +29,23 @@ class User extends Authenticatable
         ];
     }
 
+    /** RF-26: correo de recuperación en español con la plantilla del sistema. */
+    public function sendPasswordResetNotification(#[\SensitiveParameter] $token): void
+    {
+        try {
+            \Illuminate\Support\Facades\Mail::to($this->email)->send(new \App\Mail\AvisoEstudiante(
+                'Restablecer contraseña',
+                $this->name,
+                ['Recibimos una solicitud para restablecer la contraseña de su cuenta.', 'El enlace vence en '.config('auth.passwords.users.expire').' minutos.'],
+                route('password.reset', ['token' => $token, 'email' => $this->email]),
+                'Crear nueva contraseña',
+                'Si usted no lo solicitó, ignore este correo: su contraseña no cambiará.',
+            ));
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('No se pudo enviar el correo de recuperación', ['user' => $this->id, 'error' => $e->getMessage()]);
+        }
+    }
+
     public function estudiante(): HasOne
     {
         return $this->hasOne(Estudiante::class);

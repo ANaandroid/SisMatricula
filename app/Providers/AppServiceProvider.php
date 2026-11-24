@@ -39,7 +39,7 @@ class AppServiceProvider extends ServiceProvider
             'adminlte.logout_url' => 'logout',
             'adminlte.logout_method' => 'POST',
             'adminlte.register_url' => null,
-            'adminlte.password_reset_url' => null,
+            'adminlte.password_reset_url' => 'password/reset', // RF-26
             'adminlte.assets.cdn_fallback' => true,
             'adminlte.color_mode.default' => 'light',
             'adminlte.menu' => [
@@ -67,6 +67,9 @@ class AppServiceProvider extends ServiceProvider
                 ['text' => 'Usuarios y roles', 'route' => 'usuarios.index', 'icon' => 'bi bi-person-gear', 'can' => 'menu-admin'],
                 ['text' => 'Datos de pago', 'route' => 'configuracion.pagos', 'icon' => 'bi bi-qr-code', 'can' => 'menu-admin'],
                 ['text' => 'Auditoría', 'route' => 'auditoria.index', 'icon' => 'bi bi-shield-check', 'can' => 'menu-admin'],
+
+                ['header' => 'MI CUENTA'],
+                ['text' => 'Cambiar contraseña', 'route' => 'perfil', 'icon' => 'bi bi-key'],
             ],
         ]);
     }
