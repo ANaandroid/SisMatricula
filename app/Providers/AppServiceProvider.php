@@ -49,6 +49,7 @@ class AppServiceProvider extends ServiceProvider
                 ['text' => 'Mi matrícula', 'route' => 'matriculas.create', 'icon' => 'bi bi-journal-check', 'can' => 'menu-estudiante'],
                 ['text' => 'Historial de matrículas', 'route' => 'matriculas.index', 'icon' => 'bi bi-clock-history', 'can' => 'menu-estudiante'],
                 ['text' => 'Mis pagos', 'route' => 'pagos.index', 'icon' => 'bi bi-receipt', 'can' => 'menu-estudiante'],
+                ['text' => 'Asistente virtual', 'route' => 'asistente', 'icon' => 'bi bi-chat-dots', 'can' => 'menu-estudiante'],
 
                 ['header' => 'SECRETARÍA ACADÉMICA', 'can' => 'menu-secretaria'],
                 ['text' => 'Matrículas por confirmar', 'route' => 'secretaria.matriculas', 'icon' => 'bi bi-check2-square', 'can' => 'menu-secretaria'],

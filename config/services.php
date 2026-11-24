@@ -35,4 +35,13 @@ return [
         ],
     ],
 
+    // RF-25: asistente del estudiante (Google Gemini).
+    'gemini' => [
+        'key' => env('GEMINI_API_KEY'),
+        // Modelos en orden de preferencia: si uno agota su cupo (429) o falla, se usa el siguiente.
+        'modelos' => array_values(array_filter(array_map('trim', explode(',', (string) env('GEMINI_MODELOS', env('GEMINI_MODEL', 'gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-flash-lite-latest')))))),
+        'timeout' => (int) env('GEMINI_TIMEOUT', 25),
+        'limite_diario' => (int) env('ASISTENTE_LIMITE_DIARIO', 40),
+    ],
+
 ];

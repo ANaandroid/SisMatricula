@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AsistenteController;
 use App\Http\Controllers\AuditoriaController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ConfiguracionPagoController;
@@ -52,6 +53,9 @@ Route::middleware(['auth', 'activo'])->group(function () {
         Route::get('/pagos', [PagoController::class, 'index'])->name('pagos.index');
         Route::get('/pagos/create/{matricula}', [PagoController::class, 'create'])->name('pagos.create');
         Route::post('/pagos', [PagoController::class, 'store'])->name('pagos.store');
+        Route::get('/asistente', [AsistenteController::class, 'index'])->name('asistente');
+        Route::post('/asistente', [AsistenteController::class, 'preguntar'])->middleware('throttle:10,1')->name('asistente.preguntar');
+        Route::delete('/asistente', [AsistenteController::class, 'reiniciar'])->name('asistente.reiniciar');
     });
 
     // Tesorería
