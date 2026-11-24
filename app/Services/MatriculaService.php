@@ -260,6 +260,25 @@ class MatriculaService
         $this->auditoria->registrar('anular_matricula', $matricula, $motivo);
     }
 
+    /** RF-23: código de verificación de la ficha (no se puede adivinar sin la APP_KEY). */
+    public static function codigoVerificacion(Matricula $matricula): string
+    {
+        $firma = strtoupper(substr(hash_hmac('sha256', 'matricula:'.$matricula->id, (string) config('app.key')), 0, 10));
+
+        return str_pad((string) $matricula->id, 6, '0', STR_PAD_LEFT).'-'.$firma;
+    }
+
+    /** RF-23: devuelve la matrícula de un código válido, o null. */
+    public static function porCodigo(string $codigo): ?Matricula
+    {
+        if (! preg_match('/^(\d{1,10})-([0-9A-F]{10})$/', strtoupper(trim($codigo)), $m)) {
+            return null;
+        }
+        $matricula = Matricula::find((int) $m[1]);
+
+        return $matricula && hash_equals(self::codigoVerificacion($matricula), strtoupper(trim($codigo))) ? $matricula : null;
+    }
+
     /** RF-13: ficha de matrícula en PDF, solo para matrículas confirmadas. */
     public function generarFichaPdf(Matricula $matricula): \Barryvdh\DomPDF\PDF
     {
@@ -268,6 +287,16 @@ class MatriculaService
         }
         $matricula->load(['estudiante.programa', 'periodo', 'detalles.curso']);
 
-        return Pdf::loadView('pdf.ficha_matricula', ['matricula' => $matricula]);
+        $codigo = self::codigoVerificacion($matricula);
+        $url = route('verificar', $codigo);
+        $qr = (new \chillerlan\QRCode\QRCode(new \chillerlan\QRCode\QROptions([
+            'outputType' => \chillerlan\QRCode\Output\QROutputInterface::MARKUP_SVG,
+            'outputBase64' => true,
+            'svgAddXmlHeader' => true,
+            'addQuietzone' => true,
+            'quietzoneSize' => 1,
+        ])))->render($url);
+
+        return Pdf::loadView('pdf.ficha_matricula', compact('matricula', 'codigo', 'url', 'qr'));
     }
 }

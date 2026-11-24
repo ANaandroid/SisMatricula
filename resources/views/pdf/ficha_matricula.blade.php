@@ -6,7 +6,10 @@
     .cab { border-bottom: 2px solid #1565C0; padding-bottom: 6px; margin-bottom: 10px; }
     .muted { color: #666; } table { width: 100%; border-collapse: collapse; }
     th { background: #1565C0; color: #fff; text-align: left; } th, td { border: 1px solid #90A4AE; padding: 4px 6px; }
-    .datos td { border: none; padding: 2px 4px; } .firma { margin-top: 60px; text-align: center; }
+    .datos td { border: none; padding: 2px 4px; }
+    .pie { margin-top: 40px; } .pie td { border: none; vertical-align: bottom; }
+    .firma { text-align: center; } .firma img { height: 56px; } .linea { border-top: 1px solid #222; width: 220px; margin: 0 auto; padding-top: 3px; }
+    .qr img { width: 92px; height: 92px; } .codigo { font-size: 9px; color: #555; }
 </style></head><body>
 <div class="cab">
     <h1>IESTP «ESPINAR» · FICHA DE MATRÍCULA</h1>
@@ -27,5 +30,16 @@
     <tr><td colspan="3"><b>Total</b></td><td><b>{{ $matricula->detalles->sum(fn ($d) => $d->curso->creditos) }}</b></td><td><b>{{ $matricula->detalles->sum(fn ($d) => $d->curso->horas) }}</b></td><td></td></tr>
     </tbody>
 </table>
-<div class="firma">______________________________<br>Secretaría Académica</div>
+<table class="pie">
+    <tr>
+        <td class="qr" style="width: 45%">
+            <img src="{{ $qr }}" alt="QR de verificación">
+            <div class="codigo">Código de verificación: <b>{{ $codigo }}</b><br>Verifique la autenticidad en:<br>{{ $url }}</div>
+        </td>
+        <td class="firma">
+            <img src="data:image/svg+xml;base64,{{ base64_encode(file_get_contents(resource_path('images/firma-secretaria.svg'))) }}" alt="Firma"><br>
+            <div class="linea"><b>Secretaría Académica</b><br>IESTP «ESPINAR»</div>
+        </td>
+    </tr>
+</table>
 </body></html>

@@ -194,6 +194,22 @@ class MatriculaFlujoTest extends TestCase
         $this->delete("/matriculas/{$m->id}/pagos")->assertForbidden();
     }
 
+    /** RF-23: el QR de la ficha lleva a una página pública que confirma su autenticidad. */
+    public function test_verificacion_publica_de_la_ficha(): void
+    {
+        $esc = $this->escenario();
+        $est = Estudiante::factory()->create(['programa_id' => $esc['programa']->id]);
+        $m = $est->matriculas()->create(['periodo_id' => $esc['actual']->id, 'ciclo' => 1, 'estado' => 'confirmada', 'fecha_matricula' => now()]);
+        $codigo = \App\Services\MatriculaService::codigoVerificacion($m);
+
+        $this->get("/verificar/{$codigo}")->assertOk()->assertSee('Ficha auténtica')->assertSee($est->apellidos)->assertDontSee($est->dni);
+        $falso = substr($codigo, 0, -1).(str_ends_with($codigo, 'A') ? 'B' : 'A');
+        $this->get("/verificar/{$falso}")->assertOk()->assertSee('Código no válido');
+
+        $m->update(['estado' => 'anulada']);
+        $this->get("/verificar/{$codigo}")->assertSee('no está confirmada');
+    }
+
     public function test_voucher_de_otro_estudiante_es_privado(): void
     {
         Storage::fake('local');

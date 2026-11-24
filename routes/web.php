@@ -15,11 +15,14 @@ use App\Http\Controllers\ReporteController;
 use App\Http\Controllers\SecretariaMatriculaController;
 use App\Http\Controllers\TesoreriaPagoController;
 use App\Http\Controllers\UserController;
+use App\Http\Controllers\VerificacionController;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/dashboard');
 
 // Públicas
+Route::get('/verificar/{codigo}', VerificacionController::class)->middleware('throttle:30,1')->where('codigo', '[0-9A-Za-z\-]{8,30}')->name('verificar');
+
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1')->name('login.attempt');
