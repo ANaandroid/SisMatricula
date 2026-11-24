@@ -47,6 +47,20 @@
                     <li class="list-group-item text-muted">Sin pagos registrados.</li>
                 @endforelse
             </ul>
+            @if (auth()->user()->tieneRol('estudiante') && ($puedeModificar || $puedeRetirar))
+                <div class="card-footer bg-body small">
+                    @if ($puedeModificar)
+                        <a href="{{ route('matriculas.edit', $matricula) }}" class="btn btn-outline-primary w-100"><i class="bi bi-pencil-square"></i> Modificar cursos</a>
+                    @endif
+                    @if ($puedeRetirar)
+                        <form method="POST" action="{{ route('matriculas.retirar-pago', $matricula) }}" onsubmit="return confirm('¿Retirar su pago en verificación? Deberá registrar un nuevo voucher.')">
+                            @csrf @method('DELETE')
+                            <button class="btn btn-outline-danger w-100"><i class="bi bi-arrow-counterclockwise"></i> Retirar pago</button>
+                        </form>
+                        <p class="text-muted mt-2 mb-0">Puede retirarlo mientras Tesorería no lo confirme; luego podrá modificar sus cursos (RB-16).</p>
+                    @endif
+                </div>
+            @endif
             @if ($pendientes && $matricula->estado->value === 'pendiente' && auth()->user()->tieneRol('estudiante'))
                 <div class="card-footer bg-body"><a href="{{ route('pagos.create', $matricula) }}" class="btn btn-primary w-100"><i class="bi bi-upload"></i> Registrar pago (S/ {{ number_format(array_sum($pendientes), 2) }})</a></div>
             @endif

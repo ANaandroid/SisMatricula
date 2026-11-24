@@ -47,6 +47,74 @@ class MatriculaController extends Controller
         ]);
     }
 
+    /** Pantalla de confirmación: muestra el resumen antes de crear la matrícula. */
+    public function revisar(StoreMatriculaRequest $request): View|RedirectResponse
+    {
+        $estudiante = $request->user()->estudiante;
+        try {
+            $resumen = $this->servicio->resumen($estudiante, $request->input('cursos_repitencia', []));
+        } catch (ReglaNegocioException $e) {
+            return redirect()->route('matriculas.create')->withInput()->with('error', $e->getMessage());
+        }
+        if ($resumen['datos']['existente']) {
+            return redirect()->route('matriculas.show', $resumen['datos']['existente']);
+        }
+
+        return view('matriculas.revisar', $resumen['datos'] + [
+            'estudiante' => $estudiante,
+            'repitencia' => $resumen['repitencia'],
+            'montos' => $resumen['montos'],
+            'accion' => route('matriculas.store'),
+            'volver' => route('matriculas.create'),
+        ]);
+    }
+
+    /** RF-21: modificar los cursos de repitencia (RB-16). */
+    public function edit(Matricula $matricula): View|RedirectResponse
+    {
+        $this->authorize('modificar', $matricula);
+        if (! $this->servicio->puedeModificar($matricula)) {
+            return redirect()->route('matriculas.show', $matricula)->with('error', 'Esta matrícula ya no se puede modificar (RB-16).');
+        }
+        try {
+            $datos = $this->servicio->prepararMatricula($matricula->estudiante);
+        } catch (ReglaNegocioException $e) {
+            return redirect()->route('matriculas.show', $matricula)->with('error', $e->getMessage());
+        }
+
+        return view('matriculas.create', $datos + [
+            'estudiante' => $matricula->estudiante,
+            'montos' => config('matriculas.montos'),
+            'matricula' => $matricula,
+            'elegidos' => $matricula->detalles()->where('tipo', 'repitencia')->pluck('curso_id')->all(),
+        ]);
+    }
+
+    public function update(StoreMatriculaRequest $request, Matricula $matricula): RedirectResponse
+    {
+        $this->authorize('modificar', $matricula);
+        try {
+            $this->servicio->modificar($matricula, $request->input('cursos_repitencia', []));
+        } catch (ReglaNegocioException $e) {
+            return redirect()->route('matriculas.show', $matricula)->with('error', $e->getMessage());
+        }
+
+        return redirect()->route('pagos.create', $matricula)->with('success', 'Cursos actualizados. Los montos se recalcularon.');
+    }
+
+    /** RF-21: retirar el voucher en verificación (RB-16). */
+    public function retirarPago(Matricula $matricula, PagoService $pagos): RedirectResponse
+    {
+        $this->authorize('modificar', $matricula);
+        try {
+            $pagos->retirar($matricula);
+        } catch (ReglaNegocioException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return redirect()->route('matriculas.show', $matricula)->with('success', 'Pago retirado. Ahora puede modificar sus cursos o registrar un nuevo voucher.');
+    }
+
     public function store(StoreMatriculaRequest $request): RedirectResponse
     {
         try {
@@ -67,6 +135,10 @@ class MatriculaController extends Controller
             'matricula' => $matricula,
             'montos' => $this->servicio->montosRequeridos($matricula),
             'pendientes' => $pagos->conceptosPendientes($matricula),
+            'puedeModificar' => $this->servicio->puedeModificar($matricula),
+            'puedeRetirar' => $matricula->estado->value === 'pendiente'
+                && $matricula->pagos->contains(fn ($p) => $p->estado->value === 'pendiente')
+                && ! $matricula->pagos->contains(fn ($p) => $p->estado->value === 'confirmado'),
         ]);
     }
 

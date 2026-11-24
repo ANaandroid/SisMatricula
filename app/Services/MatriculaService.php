@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\EstadoEstudiante;
 use App\Enums\EstadoMatricula;
+use App\Enums\EstadoPago;
 use App\Enums\Rol;
 use App\Enums\TipoDetalle;
 use App\Enums\TipoPago;
@@ -80,11 +81,7 @@ class MatriculaService
             throw new ReglaNegocioException('El plan de estudios no tiene cursos activos para el ciclo '.$estudiante->ciclo_actual.'.');
         }
 
-        $permitidos = $datos['desaprobados']->pluck('id')->map(fn ($id) => (int) $id);
-        $cursosRepitencia = collect($cursosRepitencia)->map(fn ($id) => (int) $id)->unique();
-        if ($cursosRepitencia->diff($permitidos)->isNotEmpty()) {
-            throw new ReglaNegocioException('Solo puede elegir como repitencia cursos que tiene desaprobados (RF-10).');
-        }
+        $cursosRepitencia = $this->validarRepitencia($datos, $cursosRepitencia);
 
         return DB::transaction(function () use ($estudiante, $datos, $cursosRepitencia) {
             $matricula = Matricula::create([
@@ -106,6 +103,81 @@ class MatriculaService
 
             return $matricula;
         });
+    }
+
+    /**
+     * Resumen previo a confirmar (pantalla «Revisar matrícula»): no guarda nada.
+     *
+     * @return array{datos: array, repitencia: \Illuminate\Support\Collection, montos: array<string, float>}
+     */
+    public function resumen(Estudiante $estudiante, array $cursosRepitencia = []): array
+    {
+        $datos = $this->prepararMatricula($estudiante);
+        $ids = $this->validarRepitencia($datos, $cursosRepitencia);
+        $repitencia = $datos['desaprobados']->whereIn('id', $ids->all())->values();
+
+        $montos = config('matriculas.montos');
+        $out = [];
+        if ($estudiante->matriculas()->where('estado', EstadoMatricula::CONFIRMADA->value)->exists()) {
+            $out[TipoPago::FICHA_NOTAS->value] = $montos['ficha_notas'];
+        }
+        $out[TipoPago::MATRICULA->value] = $montos['matricula'];
+        $creditos = (int) $repitencia->sum('creditos');
+        if ($creditos > 0 && $montos['repitencia_por_credito'] > 0) {
+            $out[TipoPago::REPITENCIA->value] = self::costoRepitencia($creditos);
+        }
+
+        return ['datos' => $datos, 'repitencia' => $repitencia, 'montos' => $out];
+    }
+
+    /** RB-16: el estudiante cambia sus cursos mientras no tenga pagos en verificación ni confirmados. */
+    public function puedeModificar(Matricula $matricula): bool
+    {
+        return $matricula->estado === EstadoMatricula::PENDIENTE
+            && ! $matricula->pagos()->whereIn('estado', [EstadoPago::PENDIENTE->value, EstadoPago::CONFIRMADO->value])->exists();
+    }
+
+    /** RB-16 / RF-21: re-elige los cursos de repitencia de una matrícula pendiente sin pagos. */
+    public function modificar(Matricula $matricula, array $cursosRepitencia = []): Matricula
+    {
+        if ($matricula->estado !== EstadoMatricula::PENDIENTE) {
+            throw new ReglaNegocioException('Solo se modifica una matrícula pendiente (RB-16).');
+        }
+        if ($matricula->pagos()->where('estado', EstadoPago::CONFIRMADO->value)->exists()) {
+            throw new ReglaNegocioException('Tesorería ya confirmó un pago de esta matrícula: solo Secretaría o el Administrador pueden cambiarla (RB-16).');
+        }
+        if ($matricula->pagos()->where('estado', EstadoPago::PENDIENTE->value)->exists()) {
+            throw new ReglaNegocioException('Tiene un pago en verificación. Retire primero su pago para modificar los cursos (RB-16).');
+        }
+
+        $datos = $this->prepararMatricula($matricula->estudiante);
+        if ($datos['periodo']->id !== $matricula->periodo_id) {
+            throw new ReglaNegocioException('La matrícula no pertenece al período activo.');
+        }
+        $ids = $this->validarRepitencia($datos, $cursosRepitencia);
+
+        return DB::transaction(function () use ($matricula, $ids) {
+            $antes = $matricula->detalles()->where('tipo', TipoDetalle::REPITENCIA->value)->count();
+            $matricula->detalles()->where('tipo', TipoDetalle::REPITENCIA->value)->delete();
+            foreach ($ids as $cursoId) {
+                $matricula->detalles()->create(['curso_id' => $cursoId, 'tipo' => TipoDetalle::REPITENCIA]);
+            }
+            $this->auditoria->registrar('modificar_matricula', $matricula, 'Repitencia: '.$antes.' → '.$ids->count().' curso(s)');
+
+            return $matricula->refresh();
+        });
+    }
+
+    /** RF-10: solo se eligen como repitencia cursos desaprobados del estudiante. */
+    private function validarRepitencia(array $datos, array $cursosRepitencia): \Illuminate\Support\Collection
+    {
+        $permitidos = $datos['desaprobados']->pluck('id')->map(fn ($id) => (int) $id);
+        $ids = collect($cursosRepitencia)->map(fn ($id) => (int) $id)->unique()->values();
+        if ($ids->diff($permitidos)->isNotEmpty()) {
+            throw new ReglaNegocioException('Solo puede elegir como repitencia cursos que tiene desaprobados (RF-10).');
+        }
+
+        return $ids;
     }
 
     /**

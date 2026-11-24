@@ -38,6 +38,10 @@ Route::middleware(['auth', 'activo'])->group(function () {
         Route::get('/matriculas', [MatriculaController::class, 'index'])->name('matriculas.index');
         Route::get('/matriculas/create', [MatriculaController::class, 'create'])->name('matriculas.create');
         Route::post('/matriculas', [MatriculaController::class, 'store'])->name('matriculas.store');
+        Route::post('/matriculas/revisar', [MatriculaController::class, 'revisar'])->name('matriculas.revisar');
+        Route::get('/matriculas/{matricula}/editar', [MatriculaController::class, 'edit'])->name('matriculas.edit');
+        Route::put('/matriculas/{matricula}', [MatriculaController::class, 'update'])->name('matriculas.update');
+        Route::delete('/matriculas/{matricula}/pagos', [MatriculaController::class, 'retirarPago'])->name('matriculas.retirar-pago');
         Route::get('/matriculas/{matricula}/ficha', [MatriculaController::class, 'ficha'])->name('matriculas.ficha');
         Route::patch('/matriculas/{matricula}/subsanar', [MatriculaController::class, 'subsanar'])->name('matriculas.subsanar');
         Route::get('/pagos', [PagoController::class, 'index'])->name('pagos.index');

@@ -18,6 +18,12 @@ class MatriculaPolicy
         return $user->estudiante?->id === $matricula->estudiante_id;
     }
 
+    /** RB-16: solo el estudiante dueño modifica su matrícula o retira su pago. */
+    public function modificar(User $user, Matricula $matricula): bool
+    {
+        return $user->estudiante?->id === $matricula->estudiante_id;
+    }
+
     public function gestionar(User $user, Matricula $matricula): bool
     {
         return $user->tieneRol(Rol::ADMIN, Rol::SECRETARIA);

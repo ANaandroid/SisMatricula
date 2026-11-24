@@ -10,8 +10,12 @@
     <span class="badge rounded-pill text-bg-light border p-2">4. Confirmación</span>
 </div>
 
-<form method="POST" action="{{ route('matriculas.store') }}">
+@isset($matricula)
+    <div class="alert alert-info"><i class="bi bi-pencil-square me-1"></i> Está modificando su matrícula: vuelva a elegir sus cursos de repitencia. Los montos se recalculan solos (RB-16).</div>
+@endisset
+<form method="POST" action="{{ isset($matricula) ? route('matriculas.update', $matricula) : route('matriculas.revisar') }}">
     @csrf
+    @isset($matricula) @method('PUT') @endisset
     <div class="row g-3">
         <div class="col-lg-8">
             <div class="card shadow-sm">
@@ -44,7 +48,7 @@
                 <div class="card-body">
                     @forelse ($desaprobados as $c)
                         <div class="form-check mb-2">
-                            <input class="form-check-input" type="checkbox" name="cursos_repitencia[]" value="{{ $c->id }}" id="rep{{ $c->id }}" @checked(in_array($c->id, old('cursos_repitencia', [])))>
+                            <input class="form-check-input" type="checkbox" name="cursos_repitencia[]" value="{{ $c->id }}" id="rep{{ $c->id }}" @checked(in_array($c->id, old('cursos_repitencia', $elegidos ?? (array) request('cursos_repitencia', []))))>
                             <label class="form-check-label" for="rep{{ $c->id }}">{{ $c->nombre }} <span class="text-muted small">(ciclo {{ $c->ciclo }} · {{ $c->creditos }} créd.@if ($montos['repitencia_por_credito'] > 0) · S/ {{ number_format(\App\Services\MatriculaService::costoRepitencia($c->creditos), 2) }}@endif)</span></label>
                         </div>
                     @empty
@@ -65,7 +69,12 @@
                         <span>{{ $montos['repitencia_por_credito'] > 0 ? 'S/ '.number_format($montos['repitencia_por_credito'], 2) : 'no definido' }}</span></li>
                 </ul>
             </div>
-            <button class="btn btn-primary w-100 mt-3"><i class="bi bi-check2-circle"></i> Confirmar y continuar al pago</button>
+            @isset($matricula)
+                <button class="btn btn-primary w-100 mt-3"><i class="bi bi-save"></i> Guardar cambios y continuar al pago</button>
+                <a href="{{ route('matriculas.show', $matricula) }}" class="btn btn-outline-secondary w-100 mt-2">Cancelar</a>
+            @else
+                <button class="btn btn-primary w-100 mt-3"><i class="bi bi-arrow-right-circle"></i> Siguiente: revisar mi matrícula</button>
+            @endisset
         </div>
     </div>
 </form>

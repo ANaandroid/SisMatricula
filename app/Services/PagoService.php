@@ -12,6 +12,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 
 class PagoService
 {
@@ -73,6 +74,37 @@ class PagoService
         Log::info('Pago registrado para verificación de Tesorería', ['matricula' => $matricula->id, 'operacion' => $nOperacion]);
 
         return $pagos;
+    }
+
+    /** RB-16 / RF-21: el estudiante retira su voucher mientras Tesorería no haya confirmado ningún pago. */
+    public function retirar(Matricula $matricula): int
+    {
+        if ($matricula->estado !== EstadoMatricula::PENDIENTE) {
+            throw new ReglaNegocioException('Solo se retira el pago de una matrícula pendiente (RB-16).');
+        }
+        if ($matricula->pagos()->where('estado', EstadoPago::CONFIRMADO->value)->exists()) {
+            throw new ReglaNegocioException('Tesorería ya confirmó un pago de esta matrícula: ya no puede retirarlo (RB-16).');
+        }
+        $pendientes = $matricula->pagos()->where('estado', EstadoPago::PENDIENTE->value)->get();
+        if ($pendientes->isEmpty()) {
+            throw new ReglaNegocioException('No tiene pagos en verificación para retirar.');
+        }
+
+        DB::transaction(function () use ($pendientes) {
+            foreach ($pendientes as $pago) {
+                $this->auditoria->registrar('retirar_pago', $pago, $pago->tipo->label().' S/ '.number_format((float) $pago->monto, 2).' · Op. '.$pago->n_operacion);
+                $pago->delete();
+            }
+        });
+
+        // El voucher se borra solo si ningún otro pago lo usa (p. ej. uno rechazado).
+        foreach ($pendientes->pluck('comprobante')->unique() as $ruta) {
+            if ($ruta && ! Pago::where('comprobante', $ruta)->exists()) {
+                Storage::disk('local')->delete($ruta);
+            }
+        }
+
+        return $pendientes->count();
     }
 
     /** RF-12, RB-05, RB-10: Tesorería confirma; si todo está pagado la matrícula pasa a «pagada». */

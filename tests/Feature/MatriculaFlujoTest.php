@@ -132,6 +132,68 @@ class MatriculaFlujoTest extends TestCase
         $this->assertSame(2, $m->pagos()->count());
     }
 
+    /** RB-16 / RF-21: revisar antes de crear y modificar la repitencia sin pago registrado. */
+    public function test_revisar_no_crea_matricula_y_se_puede_modificar_la_repitencia(): void
+    {
+        $esc = $this->escenario();
+        $est = $this->regular($esc, [15, 11, 16]);
+        $desaprobado = $esc['programa']->cursosDelCiclo(1)->values()[1];
+
+        $this->actingAs($est->user)->post('/matriculas/revisar', ['cursos_repitencia' => [$desaprobado->id]])
+            ->assertOk()->assertSee('Revise su matrícula')->assertSee($desaprobado->nombre);
+        $this->assertSame(0, Matricula::where('periodo_id', $esc['actual']->id)->count());
+
+        $this->post('/matriculas')->assertRedirect(); // se confirmó sin repitencia por error
+        $m = $est->matriculas()->where('periodo_id', $esc['actual']->id)->firstOrFail();
+        $this->get("/matriculas/{$m->id}")->assertSee('Modificar cursos');
+        $this->put("/matriculas/{$m->id}", ['cursos_repitencia' => [$desaprobado->id]])->assertRedirect("/pagos/create/{$m->id}");
+
+        $this->assertSame(1, $m->detalles()->where('tipo', 'repitencia')->count());
+        $this->assertDatabaseHas('auditoria', ['accion' => 'modificar_matricula', 'entidad_id' => $m->id]);
+    }
+
+    /** RB-16: retirar el pago en verificación y luego modificar; no si Tesorería ya confirmó. */
+    public function test_retirar_pago_pendiente_y_bloqueo_tras_confirmacion_de_tesoreria(): void
+    {
+        Storage::fake('local');
+        $esc = $this->escenario();
+        $est = Estudiante::factory()->create(['programa_id' => $esc['programa']->id]);
+        $this->actingAs($est->user)->post('/matriculas');
+        $m = $est->matriculas()->firstOrFail();
+        $this->post('/pagos', ['matricula_id' => $m->id, 'n_operacion' => 'OP-1', 'comprobante' => UploadedFile::fake()->create('v.jpg', 80, 'image/jpeg')]);
+        $ruta = $m->pagos()->firstOrFail()->comprobante;
+
+        // Con pago en verificación no se modifica directamente
+        $this->put("/matriculas/{$m->id}", [])->assertSessionHas('error');
+
+        $this->delete("/matriculas/{$m->id}/pagos")->assertSessionHas('success');
+        $this->assertSame(0, $m->pagos()->count());
+        Storage::disk('local')->assertMissing($ruta);
+        $this->assertDatabaseHas('auditoria', ['accion' => 'retirar_pago']);
+        $this->get("/matriculas/{$m->id}/editar")->assertOk();
+
+        // Tesorería confirma un nuevo pago → ya no se retira ni se modifica
+        $this->post('/pagos', ['matricula_id' => $m->id, 'n_operacion' => 'OP-2', 'comprobante' => UploadedFile::fake()->create('v2.jpg', 80, 'image/jpeg')]);
+        $pago = $m->pagos()->firstOrFail();
+        $this->actingAs($this->usuario(Rol::TESORERIA))->patch("/pagos/{$pago->id}/confirmar");
+        $this->actingAs($est->user)->delete("/matriculas/{$m->id}/pagos")->assertSessionHas('error');
+        $this->get("/matriculas/{$m->id}/editar")->assertRedirect("/matriculas/{$m->id}");
+        $this->assertSame(1, $m->pagos()->count());
+    }
+
+    public function test_otro_estudiante_no_modifica_ni_retira_pagos_ajenos(): void
+    {
+        $esc = $this->escenario();
+        $duenio = Estudiante::factory()->create(['programa_id' => $esc['programa']->id]);
+        $otro = Estudiante::factory()->create(['programa_id' => $esc['programa']->id]);
+        $this->actingAs($duenio->user)->post('/matriculas');
+        $m = $duenio->matriculas()->firstOrFail();
+
+        $this->actingAs($otro->user)->get("/matriculas/{$m->id}/editar")->assertForbidden();
+        $this->put("/matriculas/{$m->id}", [])->assertForbidden();
+        $this->delete("/matriculas/{$m->id}/pagos")->assertForbidden();
+    }
+
     public function test_voucher_de_otro_estudiante_es_privado(): void
     {
         Storage::fake('local');
