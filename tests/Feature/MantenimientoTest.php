@@ -64,4 +64,44 @@ class MantenimientoTest extends TestCase
         $this->actingAs($this->usuario(Rol::SECRETARIA))->get('/reportes/matriculas?formato=pdf')->assertHeader('content-type', 'application/pdf');
         $this->actingAs($this->usuario(Rol::TESORERIA))->get('/reportes/ingresos')->assertOk();
     }
+
+    /** Informe de pruebas #1: «Todos» no debe caer al período activo. */
+    public function test_reportes_con_todos_los_periodos(): void
+    {
+        $esc = $this->escenario();
+        $est = \App\Models\Estudiante::factory()->create(['programa_id' => $esc['programa']->id]);
+        foreach ([[$esc['anterior'], 'OP-A', 200], [$esc['actual'], 'OP-B', 100]] as [$periodo, $op, $monto]) {
+            $m = $est->matriculas()->create(['periodo_id' => $periodo->id, 'ciclo' => 1, 'estado' => 'confirmada', 'fecha_matricula' => now()]);
+            $m->pagos()->create(['estudiante_id' => $est->id, 'periodo_id' => $periodo->id, 'tipo' => 'matricula', 'monto' => $monto, 'fecha_pago' => now(), 'n_operacion' => $op, 'comprobante' => 'x.pdf', 'estado' => 'confirmado']);
+        }
+        $tesoreria = $this->usuario(Rol::TESORERIA);
+
+        $this->actingAs($tesoreria)->get('/reportes/ingresos')->assertViewHas('ingresos', fn ($i) => $i['total'] === 100.0);
+        $this->get('/reportes/ingresos?periodo_id=')->assertViewHas('ingresos', fn ($i) => $i['total'] === 300.0);
+        $this->get('/reportes/ingresos?periodo_id='.$esc['anterior']->id)->assertViewHas('ingresos', fn ($i) => $i['total'] === 200.0);
+
+        $secretaria = $this->usuario(Rol::SECRETARIA);
+        $this->actingAs($secretaria)->get('/reportes/matriculas')->assertViewHas('matriculas', fn ($m) => $m->count() === 1);
+        $this->get('/reportes/matriculas?periodo_id=&programa_id=')->assertViewHas('matriculas', fn ($m) => $m->count() === 2);
+    }
+
+    /** Informe de pruebas #3: no se elimina el período activo ni uno con matrículas. */
+    public function test_no_se_elimina_periodo_activo_ni_con_matriculas(): void
+    {
+        $esc = $this->escenario();
+        $admin = $this->usuario(Rol::ADMIN);
+        $this->actingAs($admin)->delete("/periodos/{$esc['actual']->id}")->assertSessionHas('error');
+        $est = \App\Models\Estudiante::factory()->create(['programa_id' => $esc['programa']->id]);
+        $est->matriculas()->create(['periodo_id' => $esc['anterior']->id, 'ciclo' => 1, 'estado' => 'confirmada', 'fecha_matricula' => now()]);
+        $this->delete("/periodos/{$esc['anterior']->id}")->assertSessionHas('error');
+        $this->assertDatabaseCount('periodos', 2);
+    }
+
+    /** Informe de pruebas: cabeceras de seguridad, rutas numéricas y páginas de error en español. */
+    public function test_cabeceras_de_seguridad_y_errores_en_espanol(): void
+    {
+        $this->get('/login')->assertHeader('X-Frame-Options', 'SAMEORIGIN')->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->actingAs($this->usuario(Rol::ADMIN))->get('/matriculas/abc')->assertNotFound()->assertSee('Página no encontrada');
+        $this->get('/no-existe')->assertNotFound()->assertSee('Volver al inicio');
+    }
 }

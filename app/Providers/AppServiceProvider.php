@@ -6,6 +6,7 @@ use App\Enums\Rol;
 use App\Models\User;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 
@@ -18,6 +19,11 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Paginator::useBootstrapFive();
+
+        // IDs numéricos en las URLs: /matriculas/abc responde 404 y no 405.
+        foreach (['matricula', 'pago', 'estudiante', 'periodo', 'ficha', 'programa', 'curso', 'usuario', 'user'] as $parametro) {
+            Route::pattern($parametro, '[0-9]+');
+        }
 
         if ($this->app->environment('production')) {
             URL::forceScheme('https'); // RNF-06

@@ -23,7 +23,7 @@
                     <td class="text-end text-nowrap">
                         <a href="{{ route('matriculas.show', $m) }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-eye"></i></a>
                         @if ($m->estado->value === 'pagada')
-                            <form method="POST" action="{{ route('secretaria.matriculas.confirmar', $m) }}" class="d-inline">@csrf @method('PATCH')
+                            <form method="POST" action="{{ route('secretaria.matriculas.confirmar', $m) }}" class="d-inline" onsubmit="return confirm('¿Confirmar la matrícula de {{ e($m->estudiante->nombreCompleto()) }}? Se le avisará por correo y podrá descargar su ficha.')">@csrf @method('PATCH')
                                 <button class="btn btn-sm btn-success"><i class="bi bi-check2-all"></i> Confirmar</button></form>
                             <button class="btn btn-sm btn-outline-warning" data-bs-toggle="modal" data-bs-target="#obs{{ $m->id }}">Observar</button>
                             <x-motivo-modal :id="'obs'.$m->id" :action="route('secretaria.matriculas.observar', $m)" titulo="Observar matrícula" boton="Observar" color="warning" />

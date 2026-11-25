@@ -17,8 +17,8 @@
         <x-select name="tipo_ingreso" label="Tipo de ingreso" :options="$tipos" :value="$estudiante->tipo_ingreso?->value" required />
         <x-select name="estado" label="Estado" :options="$estados" :value="$estudiante->estado?->value" required />
         <h2 class="h6 text-muted mb-0 mt-4">Cuenta de acceso</h2>
-        <x-input name="email" label="Correo electrónico" type="email" :value="$estudiante->user?->email" required />
-        <x-input name="password" label="Contraseña {{ $estudiante->exists ? '(en blanco = sin cambio)' : 'inicial' }}" type="password" minlength="8" />
+        <x-input name="email" label="Correo electrónico" type="email" :value="$estudiante->user?->email" required autocomplete="off" />
+        <x-input name="password" label="Contraseña {{ $estudiante->exists ? '(en blanco = sin cambio)' : 'inicial' }}" type="password" minlength="8" autocomplete="new-password" />
     </div>
     <div class="card-footer bg-body d-flex gap-2">
         <button class="btn btn-primary"><i class="bi bi-save"></i> Guardar</button>

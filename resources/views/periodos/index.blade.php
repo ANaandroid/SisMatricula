@@ -16,15 +16,15 @@
                 <td><span class="badge text-bg-{{ $p->estado->value === 'activo' ? 'success' : ($p->estado->value === 'cerrado' ? 'dark' : 'secondary') }}">{{ $p->estado->label() }}</span></td>
                 <td class="text-end text-nowrap">
                     @if ($p->estado->value !== 'activo')
-                        <form method="POST" action="{{ route('periodos.activar', $p) }}" class="d-inline">@csrf @method('PATCH')
+                        <form method="POST" action="{{ route('periodos.activar', $p) }}" class="d-inline" onsubmit="return confirm('¿Activar el período {{ $p->nombre }}? Los demás períodos quedarán inactivos (RB-14).')">@csrf @method('PATCH')
                             <button class="btn btn-sm btn-success" title="Activar (RB-14)"><i class="bi bi-play-fill"></i> Activar</button></form>
                     @else
-                        <form method="POST" action="{{ route('periodos.cerrar', $p) }}" class="d-inline">@csrf @method('PATCH')
+                        <form method="POST" action="{{ route('periodos.cerrar', $p) }}" class="d-inline" onsubmit="return confirm('¿Cerrar el período {{ $p->nombre }}? Los estudiantes ya no podrán matricularse en él.')">@csrf @method('PATCH')
                             <button class="btn btn-sm btn-outline-dark"><i class="bi bi-lock"></i> Cerrar</button></form>
                     @endif
                     <a href="{{ route('periodos.edit', $p) }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil"></i></a>
-                    <form method="POST" action="{{ route('periodos.destroy', $p) }}" class="d-inline" onsubmit="return confirm('¿Eliminar el período?')">@csrf @method('DELETE')
-                        <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button></form>
+                    <form method="POST" action="{{ route('periodos.destroy', $p) }}" class="d-inline" onsubmit="return confirm('¿Eliminar el período {{ $p->nombre }}? Esta acción no se puede deshacer.')">@csrf @method('DELETE')
+                        <button class="btn btn-sm btn-outline-danger" aria-label="Eliminar período {{ $p->nombre }}"><i class="bi bi-trash"></i></button></form>
                 </td>
             </tr>
         @empty

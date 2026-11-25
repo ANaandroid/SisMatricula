@@ -44,6 +44,12 @@ class PeriodoController extends Controller
 
     public function destroy(Periodo $periodo): RedirectResponse
     {
+        if ($periodo->estado === \App\Enums\EstadoPeriodo::ACTIVO) {
+            return back()->with('error', 'No se puede eliminar el período activo. Ciérrelo o active otro primero.');
+        }
+        if ($periodo->matriculas()->exists()) {
+            return back()->with('error', 'No se puede eliminar el período '.$periodo->nombre.': tiene matrículas registradas.');
+        }
         try {
             $periodo->delete();
         } catch (QueryException) {

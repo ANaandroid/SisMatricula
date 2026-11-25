@@ -20,7 +20,10 @@ class ReporteController extends Controller
     public function matriculas(Request $request): Response
     {
         $filtros = $request->only(['periodo_id', 'programa_id', 'ciclo', 'estado']);
-        $filtros['periodo_id'] ??= Periodo::activo()->value('id');
+        // Primera carga (sin parámetro): período activo. «Todos» envía periodo_id vacío = sin filtro.
+        if (! $request->has('periodo_id')) {
+            $filtros['periodo_id'] = Periodo::activo()->value('id');
+        }
         $datos = [
             'matriculas' => $this->reportes->matriculas($filtros)->get(),
             'resumen' => $this->reportes->resumenPorEstado($filtros),
@@ -39,7 +42,9 @@ class ReporteController extends Controller
 
     public function ingresos(Request $request): Response
     {
-        $periodoId = $request->integer('periodo_id') ?: Periodo::activo()->value('id');
+        $periodoId = $request->has('periodo_id')
+            ? ($request->integer('periodo_id') ?: null)
+            : Periodo::activo()->value('id');
         $datos = [
             'ingresos' => $this->reportes->ingresos($periodoId),
             'periodos' => Periodo::orderByDesc('fecha_inicio')->pluck('nombre', 'id'),
