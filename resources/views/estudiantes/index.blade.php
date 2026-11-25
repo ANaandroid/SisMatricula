@@ -26,7 +26,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="6" class="text-center py-4">No se encontraron estudiantes.</td></tr>
+                <x-vacio columnas="6" icono="people" texto="No se encontraron estudiantes." />
             @endforelse
             </tbody>
         </table>

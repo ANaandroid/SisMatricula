@@ -11,7 +11,7 @@
             <tr><td class="small text-nowrap">{{ \Illuminate\Support\Carbon::parse($r->created_at)->format('d/m/Y H:i') }}</td><td>{{ $r->user?->name ?? 'Sistema' }}</td>
                 <td><code>{{ $r->accion }}</code></td><td>{{ $r->entidad }} #{{ $r->entidad_id }}</td><td class="small">{{ $r->detalle }}</td></tr>
         @empty
-            <tr><td colspan="5" class="text-center py-4">Sin registros.</td></tr>
+            <x-vacio columnas="5" icono="shield-check" texto="Sin registros." />
         @endforelse
         </tbody>
     </table>

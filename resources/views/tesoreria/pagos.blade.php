@@ -31,7 +31,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="8" class="text-center py-4">No hay pagos en este estado.</td></tr>
+                <x-vacio columnas="8" icono="cash-coin" texto="No hay pagos en este estado." />
             @endforelse
             </tbody>
         </table>

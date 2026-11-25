@@ -26,10 +26,10 @@
     </div>
 @stop
 
-@push('css')
-    <style>
-        .card { border-radius: .75rem; }
-        .stat-icon { width: 3rem; height: 3rem; display: grid; place-items: center; border-radius: .8rem; }
-        .table td, .table th { vertical-align: middle; }
-    </style>
-@endpush
+{{-- Pantalla de carga con el escudo (reemplaza el logo de la plantilla) --}}
+@section('preloader')
+    <div class="text-center">
+        <img src="{{ asset('img/logo-iestp.png') }}" alt="IESTP Espinar" height="76" class="mb-3">
+        <div class="spinner-border spinner-border-sm text-primary" role="status"><span class="visually-hidden">Cargando…</span></div>
+    </div>
+@stop

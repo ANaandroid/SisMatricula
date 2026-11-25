@@ -28,7 +28,7 @@
                 </td>
             </tr>
         @empty
-            <tr><td colspan="5" class="text-center py-4">Sin períodos registrados.</td></tr>
+            <x-vacio columnas="5" icono="calendar-x" texto="Sin períodos registrados." />
         @endforelse
         </tbody>
     </table>

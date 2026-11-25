@@ -15,13 +15,16 @@
     </div>
 
     @isset($estudiante)
+        @if ($estudiante?->estado->value !== 'retirado')
+            <x-progreso-matricula :matricula="$matricula" :periodo="$periodo" />
+        @endif
         <div class="row g-3">
-            <div class="col-md-4"><div class="card shadow-sm h-100"><div class="card-body">
+            <div class="col-md-4"><div class="card border-0 shadow-sm h-100 card-elevable"><div class="card-body">
                 <div class="text-muted small">Programa</div>
                 <div class="fw-semibold">{{ $estudiante?->programa->nombre ?? '—' }}</div>
                 <div class="text-muted small mt-2">Ciclo actual</div><div class="fs-4">{{ $estudiante?->ciclo_actual }}</div>
             </div></div></div>
-            <div class="col-md-4"><div class="card shadow-sm h-100"><div class="card-body">
+            <div class="col-md-4"><div class="card border-0 shadow-sm h-100 card-elevable"><div class="card-body">
                 <div class="text-muted small">Matrícula del período</div>
                 @if ($estudiante?->estado->value === 'retirado')
                     <div class="my-2"><span class="badge text-bg-danger">Retirado (RB-11)</span></div>
@@ -33,7 +36,7 @@
                     <a href="{{ route('matriculas.create') }}" class="btn btn-sm btn-primary">Iniciar matrícula</a>
                 @endif
             </div></div></div>
-            <div class="col-md-4"><div class="card shadow-sm h-100"><div class="card-body">
+            <div class="col-md-4"><div class="card border-0 shadow-sm h-100 card-elevable"><div class="card-body">
                 <div class="text-muted small">Cursos desaprobados pendientes</div>
                 <div class="display-6 {{ $desaprobados >= 4 ? 'text-danger' : '' }}">{{ $desaprobados }} <small class="fs-6 text-muted">/ máx. 4</small></div>
                 <div class="small text-muted">Con 5 pendientes el estudiante es retirado (RB-11).</div>
@@ -50,7 +53,7 @@
                 ['Ingresos confirmados (S/)', number_format($totales['ingresos'], 2), 'bi-graph-up', 'secondary'],
             ] as [$texto, $valor, $icono, $color])
                 <div class="col-12 col-md-6 col-xl-4">
-                    <div class="card border-0 shadow-sm h-100"><div class="card-body d-flex align-items-center gap-3">
+                    <div class="card border-0 shadow-sm h-100 card-elevable"><div class="card-body d-flex align-items-center gap-3">
                         <div class="stat-icon bg-{{ $color }}-subtle text-{{ $color }}"><i class="bi {{ $icono }} fs-4"></i></div>
                         <div><div class="text-muted small">{{ $texto }}</div><div class="h3 fw-semibold mb-0">{{ $valor }}</div></div>
                     </div></div>

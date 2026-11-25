@@ -27,7 +27,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="7" class="text-center py-4">Sin cursos para el filtro elegido.</td></tr>
+                <x-vacio columnas="7" icono="book" texto="Sin cursos para el filtro elegido." />
             @endforelse
             </tbody>
         </table>

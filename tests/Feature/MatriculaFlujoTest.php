@@ -25,6 +25,9 @@ class MatriculaFlujoTest extends TestCase
         $est = $this->regular($esc, [15, 11, 16]); // un curso desaprobado
         $desaprobado = $esc['programa']->cursosDelCiclo(1)->values()[1];
 
+        // 0. El panel guía al estudiante paso a paso (barra de progreso)
+        $this->actingAs($est->user)->get('/dashboard')->assertOk()->assertSee('Empieza eligiendo tus cursos')->assertDontSee('AdminLTELogo');
+
         // 1. Preparar: cursos del ciclo 2 y ficha de notas generada (RF-08, RF-09)
         $this->actingAs($est->user)->get('/matriculas/create')
             ->assertOk()->assertSee('Cursos del ciclo 2')->assertSee($desaprobado->nombre);
@@ -35,6 +38,7 @@ class MatriculaFlujoTest extends TestCase
         $matricula = Matricula::where('estudiante_id', $est->id)->where('periodo_id', $esc['actual']->id)->firstOrFail();
         $this->assertSame(EstadoMatricula::PENDIENTE, $matricula->estado);
         $this->assertSame(4, $matricula->detalles()->count()); // 3 regulares + 1 repitencia
+        $this->get('/dashboard')->assertSee('Realiza el pago y sube tu comprobante')->assertSee(route('pagos.create', $matricula));
 
         // 3. Registrar pago con voucher (RF-11): ficha S/ 1.00 + matrícula S/ 100.00
         //    + repitencia según créditos (3 créditos × S/ 10.00 = S/ 30.00)
@@ -44,6 +48,7 @@ class MatriculaFlujoTest extends TestCase
             'comprobante' => UploadedFile::fake()->create('voucher.pdf', 120, 'application/pdf'),
         ])->assertRedirect();
         $this->assertSame(['1.00', '30.00', '100.00'], $matricula->pagos()->orderBy('monto')->pluck('monto')->all());
+        $this->get('/dashboard')->assertSee('Tesorería lo está verificando');
 
         // 4. Tesorería confirma los tres pagos → matrícula pagada (RF-12, RB-05)
         $tesoreria = $this->usuario(Rol::TESORERIA);
@@ -51,12 +56,14 @@ class MatriculaFlujoTest extends TestCase
             $this->actingAs($tesoreria)->patch("/pagos/{$pago->id}/confirmar")->assertRedirect();
         }
         $this->assertSame(EstadoMatricula::PAGADA, $matricula->refresh()->estado);
+        $this->actingAs($est->user)->get('/dashboard')->assertSee('Secretaría Académica confirmará tu matrícula');
 
         // 5. Secretaría confirma (RF-17) y el estudiante descarga su ficha PDF (RF-13)
         $this->actingAs($this->usuario(Rol::SECRETARIA))->patch("/matriculas/{$matricula->id}/confirmar")->assertRedirect();
         $this->assertSame(EstadoMatricula::CONFIRMADA, $matricula->refresh()->estado);
         $this->actingAs($est->user)->get("/matriculas/{$matricula->id}/ficha")
             ->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->get('/dashboard')->assertSee('Tu matrícula está confirmada')->assertSee(route('matriculas.ficha', $matricula));
         $this->assertDatabaseHas('auditoria', ['accion' => 'confirmar_matricula', 'entidad_id' => $matricula->id]);
     }
 

@@ -16,7 +16,7 @@
                 </td>
             </tr>
         @empty
-            <tr><td colspan="5" class="text-center py-4">Aún no tiene matrículas.</td></tr>
+            <x-vacio columnas="5" icono="journal-plus" texto="Aún no tiene matrículas." />
         @endforelse
         </tbody>
     </table>

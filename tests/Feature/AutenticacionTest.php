@@ -57,4 +57,15 @@ class AutenticacionTest extends TestCase
         $this->actingAs($this->usuario(Rol::ADMIN))->get('/usuarios')->assertOk();
         $this->actingAs($this->usuario(Rol::TESORERIA))->get('/tesoreria/pagos')->assertOk();
     }
+
+    public function test_login_muestra_identidad_y_ayudas_de_acceso(): void
+    {
+        $this->get('/login')->assertOk()
+            ->assertSee('img/logo-iestp.png')        // escudo del instituto
+            ->assertSee('img/logo-apsti.jpg')        // logo del programa de estudios
+            ->assertSee('data-ver-contrasena', false) // mostrar/ocultar contraseña
+            ->assertSee('Bloq Mayús')
+            ->assertSee(route('password.request'))
+            ->assertDontSee('AdminLTELogo');
+    }
 }

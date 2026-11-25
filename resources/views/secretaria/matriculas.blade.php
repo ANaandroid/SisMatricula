@@ -35,7 +35,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="6" class="text-center py-4">No hay matrículas para el filtro elegido.</td></tr>
+                <x-vacio columnas="6" icono="journal-x" texto="No hay matrículas para el filtro elegido." />
             @endforelse
             </tbody>
         </table>

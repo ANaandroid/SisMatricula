@@ -30,7 +30,7 @@
                     </td>
                 </tr>
             @empty
-                <tr><td colspan="5" class="text-center py-4">No se encontraron usuarios.</td></tr>
+                <x-vacio columnas="5" icono="person-x" texto="No se encontraron usuarios." />
             @endforelse
             </tbody>
         </table>

@@ -11,7 +11,7 @@
             <tr><td>{{ $p->periodo->nombre }}</td><td>{{ $p->tipo->label() }}</td><td>S/ {{ number_format($p->monto, 2) }}</td><td>{{ $p->n_operacion }}</td>
                 <td>{{ $p->fecha_pago->format('d/m/Y') }}</td><td><x-badge :estado="$p->estado" />@if ($p->motivo_rechazo)<div class="small text-danger">{{ $p->motivo_rechazo }}</div>@endif</td></tr>
         @empty
-            <tr><td colspan="6" class="text-center py-4">Sin pagos registrados.</td></tr>
+            <x-vacio columnas="6" icono="receipt" texto="Sin pagos registrados." />
         @endforelse
         </tbody>
     </table>
