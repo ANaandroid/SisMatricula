@@ -3,11 +3,14 @@
 namespace App\Http\Controllers;
 
 use App\Enums\EstadoMatricula;
+use App\Exports\MatriculasCsv;
 use App\Models\Periodo;
 use App\Models\Programa;
+use App\Services\AuditoriaService;
 use App\Services\ReporteService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\Response;
 
 /** RF-14 y RF-15: reportes consolidados con exportación a PDF. */
@@ -19,11 +22,7 @@ class ReporteController extends Controller
 
     public function matriculas(Request $request): Response
     {
-        $filtros = $request->only(['periodo_id', 'programa_id', 'ciclo', 'estado']);
-        // Primera carga (sin parámetro): período activo. «Todos» envía periodo_id vacío = sin filtro.
-        if (! $request->has('periodo_id')) {
-            $filtros['periodo_id'] = Periodo::activo()->value('id');
-        }
+        $filtros = $this->filtrosMatriculas($request);
         $datos = [
             'matriculas' => $this->reportes->matriculas($filtros)->get(),
             'resumen' => $this->reportes->resumenPorEstado($filtros),
@@ -38,6 +37,35 @@ class ReporteController extends Controller
         }
 
         return response()->view('reportes.matriculas', $datos);
+    }
+
+    /** RF-28: matriculados en CSV para Excel, con los mismos filtros del reporte. */
+    public function exportarMatriculas(Request $request, AuditoriaService $auditoria): Response
+    {
+        $filtros = $this->filtrosMatriculas($request);
+        $periodo = isset($filtros['periodo_id']) ? Periodo::find($filtros['periodo_id'])?->nombre : null;
+        $nombre = 'matriculados-'.($periodo ?? 'todos').'-'.now()->format('Ymd-His').'.csv';
+
+        $auditoria->registrar('exportar_matriculas', $request->user(), 'CSV · período '.($periodo ?? 'todos').' · '.$this->reportes->matriculas($filtros)->count().' fila(s)');
+
+        return (new MatriculasCsv($this->reportes->matriculas($filtros)))->descargar($nombre);
+    }
+
+    /** Primera carga (sin parámetro): período activo. «Todos» envía periodo_id vacío = sin filtro. */
+    private function filtrosMatriculas(Request $request): array
+    {
+        $request->validate([
+            'periodo_id' => ['nullable', 'integer'],
+            'programa_id' => ['nullable', 'integer'],
+            'ciclo' => ['nullable', 'integer', 'between:1,6'],
+            'estado' => ['nullable', Rule::enum(EstadoMatricula::class)],
+        ]);
+        $filtros = array_filter($request->only(['periodo_id', 'programa_id', 'ciclo', 'estado']), fn ($v) => $v !== null && $v !== '');
+        if (! $request->has('periodo_id')) {
+            $filtros['periodo_id'] = Periodo::activo()->value('id');
+        }
+
+        return $filtros;
     }
 
     public function ingresos(Request $request): Response

@@ -19,7 +19,8 @@ class ReporteService
             ->when($filtros['ciclo'] ?? null, fn ($q, $v) => $q->where('ciclo', $v))
             ->when($filtros['estado'] ?? null, fn ($q, $v) => $q->where('estado', $v))
             ->when($filtros['programa_id'] ?? null, fn ($q, $v) => $q->whereHas('estudiante', fn ($e) => $e->where('programa_id', $v)))
-            ->orderBy('ciclo');
+            ->orderBy('ciclo')
+            ->orderBy('id'); // orden estable: necesario para leer por lotes sin repetir ni saltar filas
     }
 
     /** @return Collection<string, int> estado => total */

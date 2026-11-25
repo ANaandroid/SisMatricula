@@ -87,6 +87,7 @@ Route::middleware(['auth', 'activo'])->group(function () {
         Route::resource('estudiantes', EstudianteController::class);
         Route::post('/estudiantes/{estudiante}/notas', [NotaController::class, 'store'])->name('notas.store');
         Route::get('/reportes/matriculas', [ReporteController::class, 'matriculas'])->name('reportes.matriculas');
+        Route::get('/reportes/matriculas/excel', [ReporteController::class, 'exportarMatriculas'])->middleware('throttle:10,1')->name('reportes.matriculas.excel');
     });
 
     // Administrador

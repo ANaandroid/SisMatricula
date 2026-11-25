@@ -1,7 +1,7 @@
 @extends('layouts.panel')
 @section('page_title', 'Reporte de ingresos')
 @section('page_heading', 'Reporte de pagos e ingresos (RF-15)')
-@section('page_actions')<a href="{{ request()->fullUrlWithQuery(['formato' => 'pdf']) }}" class="btn btn-outline-danger"><i class="bi bi-file-earmark-pdf"></i> Exportar PDF</a>@stop
+@section('page_actions')@php($consulta = array_map(fn ($v) => $v ?? '', request()->except('formato')))<a href="{{ route('reportes.ingresos', $consulta + ['formato' => 'pdf']) }}" class="btn btn-outline-danger"><i class="bi bi-file-earmark-pdf"></i> Exportar PDF</a>@stop
 
 @section('page_content')
 <div class="card shadow-sm mb-3"><div class="card-body">

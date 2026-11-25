@@ -1,7 +1,12 @@
 @extends('layouts.panel')
 @section('page_title', 'Reporte de matrículas')
 @section('page_heading', 'Reporte de matrículas por período (RF-14)')
-@section('page_actions')<a href="{{ request()->fullUrlWithQuery(['formato' => 'pdf']) }}" class="btn btn-outline-danger"><i class="bi bi-file-earmark-pdf"></i> Exportar PDF</a>@stop
+@section('page_actions')
+    {{-- Los filtros vacíos («Todos») se conservan como "" para que la exportación no vuelva al período activo. --}}
+    @php($consulta = array_map(fn ($v) => $v ?? '', request()->except('formato')))
+    <a href="{{ route('reportes.matriculas.excel', $consulta) }}" class="btn btn-outline-success"><i class="bi bi-file-earmark-spreadsheet"></i> Exportar a Excel</a>
+    <a href="{{ route('reportes.matriculas', $consulta + ['formato' => 'pdf']) }}" class="btn btn-outline-danger"><i class="bi bi-file-earmark-pdf"></i> Exportar PDF</a>
+@stop
 
 @section('page_content')
 <div class="card shadow-sm mb-3"><div class="card-body">

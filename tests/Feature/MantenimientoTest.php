@@ -83,6 +83,8 @@ class MantenimientoTest extends TestCase
         $secretaria = $this->usuario(Rol::SECRETARIA);
         $this->actingAs($secretaria)->get('/reportes/matriculas')->assertViewHas('matriculas', fn ($m) => $m->count() === 1);
         $this->get('/reportes/matriculas?periodo_id=&programa_id=')->assertViewHas('matriculas', fn ($m) => $m->count() === 2);
+        // Los enlaces de exportación conservan «Todos» (no vuelven al período activo)
+        $this->get('/reportes/matriculas?periodo_id=')->assertSee('matriculas/excel?periodo_id=', false)->assertSee('matriculas?periodo_id=&amp;formato=pdf', false);
     }
 
     /** Informe de pruebas #3: no se elimina el período activo ni uno con matrículas. */
@@ -103,5 +105,41 @@ class MantenimientoTest extends TestCase
         $this->get('/login')->assertHeader('X-Frame-Options', 'SAMEORIGIN')->assertHeader('X-Content-Type-Options', 'nosniff');
         $this->actingAs($this->usuario(Rol::ADMIN))->get('/matriculas/abc')->assertNotFound()->assertSee('Página no encontrada');
         $this->get('/no-existe')->assertNotFound()->assertSee('Volver al inicio');
+    }
+
+    /** RF-28: exportación de matriculados a CSV (Excel) con los filtros del reporte. */
+    public function test_exporta_matriculados_a_csv_para_excel(): void
+    {
+        $esc = $this->escenario();
+        $est = \App\Models\Estudiante::factory()->create(['programa_id' => $esc['programa']->id, 'dni' => '01234567', 'apellidos' => '=HYPERLINK("x")', 'nombres' => 'Ñusta']);
+        foreach ([$esc['anterior'], $esc['actual']] as $periodo) {
+            $m = $est->matriculas()->create(['periodo_id' => $periodo->id, 'ciclo' => 1, 'estado' => 'confirmada', 'fecha_matricula' => now()]);
+            foreach ($esc['programa']->cursosDelCiclo(1) as $curso) {
+                $m->detalles()->create(['curso_id' => $curso->id, 'tipo' => 'regular']);
+            }
+            $m->pagos()->create(['estudiante_id' => $est->id, 'periodo_id' => $periodo->id, 'tipo' => 'matricula', 'monto' => 100, 'fecha_pago' => now(), 'n_operacion' => 'OP-'.$periodo->id, 'comprobante' => 'x.pdf', 'estado' => 'confirmado']);
+        }
+        $secretaria = $this->usuario(Rol::SECRETARIA);
+
+        // Sin filtro de período en la URL: solo el período activo
+        $csv = $this->actingAs($secretaria)->get('/reportes/matriculas/excel')
+            ->assertOk()->assertHeader('content-type', 'text/csv; charset=UTF-8')->streamedContent();
+        $this->assertStringStartsWith("\xEF\xBB\xBF", $csv);
+        $filas = array_map('str_getcsv', explode("\n", trim(substr($csv, 3))));
+        $this->assertSame('DNI', $filas[0][0]);
+        $this->assertCount(2, $filas); // cabecera + 1 matrícula
+        $this->assertSame('="01234567"', $filas[1][0]);            // conserva el cero inicial
+        $this->assertSame("'=HYPERLINK(\"x\")", $filas[1][1]);     // no se ejecuta como fórmula
+        $this->assertSame('Ñusta', $filas[1][2]);
+        $this->assertSame('100.00', end($filas[1]));
+
+        // «Todos» los períodos
+        $csv = $this->get('/reportes/matriculas/excel?periodo_id=')->streamedContent();
+        $this->assertCount(3, explode("\n", trim($csv)));
+
+        // Queda en la auditoría; otros roles no pueden; filtros inválidos se rechazan
+        $this->assertDatabaseHas('auditoria', ['accion' => 'exportar_matriculas']);
+        $this->get('/reportes/matriculas/excel?estado=inventado')->assertSessionHasErrors('estado');
+        $this->actingAs($this->usuario(Rol::TESORERIA))->get('/reportes/matriculas/excel')->assertForbidden();
     }
 }
