@@ -165,6 +165,8 @@ class MatriculaFlujoTest extends TestCase
 
         // Con pago en verificación no se modifica directamente
         $this->put("/matriculas/{$m->id}", [])->assertSessionHas('error');
+        // «Corregir comprobante» deja claro que no es una devolución de dinero
+        $this->get("/matriculas/{$m->id}")->assertSee('Corregir comprobante')->assertSee('Esto NO devuelve su dinero.')->assertDontSee('Retirar pago');
 
         $this->delete("/matriculas/{$m->id}/pagos")->assertSessionHas('success');
         $this->assertSame(0, $m->pagos()->count());

@@ -112,7 +112,7 @@ class MatriculaController extends Controller
             return back()->with('error', $e->getMessage());
         }
 
-        return redirect()->route('matriculas.show', $matricula)->with('success', 'Pago retirado. Ahora puede modificar sus cursos o registrar un nuevo voucher.');
+        return redirect()->route('matriculas.show', $matricula)->with('success', 'Comprobante quitado. Su depósito no se pierde: vuelva a registrar el voucher con los datos correctos o modifique sus cursos.');
     }
 
     public function store(StoreMatriculaRequest $request): RedirectResponse

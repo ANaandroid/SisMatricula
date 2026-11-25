@@ -54,7 +54,7 @@
             @foreach ($repitencia as $c)<input type="hidden" name="cursos_repitencia[]" value="{{ $c->id }}">@endforeach
             <button class="btn btn-outline-secondary w-100"><i class="bi bi-arrow-left"></i> Volver</button>
         </form>
-        <p class="small text-muted mt-2">Después de confirmar, aún podrá modificar sus cursos mientras no registre su pago, o retirar su pago mientras Tesorería no lo confirme (RB-16).</p>
+        <p class="small text-muted mt-2">Después de confirmar, aún podrá modificar sus cursos mientras no registre su pago, o corregir su comprobante mientras Tesorería no lo revise (RB-16).</p>
     </div>
 </div>
 @stop

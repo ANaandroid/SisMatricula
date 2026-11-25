@@ -148,7 +148,7 @@ class MatriculaService
             throw new ReglaNegocioException('Tesorería ya confirmó un pago de esta matrícula: solo Secretaría o el Administrador pueden cambiarla (RB-16).');
         }
         if ($matricula->pagos()->where('estado', EstadoPago::PENDIENTE->value)->exists()) {
-            throw new ReglaNegocioException('Tiene un pago en verificación. Retire primero su pago para modificar los cursos (RB-16).');
+            throw new ReglaNegocioException('Tiene un comprobante en verificación. Use «Corregir comprobante» para poder modificar sus cursos (RB-16).');
         }
 
         $datos = $this->prepararMatricula($matricula->estudiante);
@@ -292,7 +292,7 @@ class MatriculaService
             throw new ReglaNegocioException('No tiene cursos de repitencia pendientes de pago.');
         }
         if ($matricula->pagos()->where('tipo', TipoPago::REPITENCIA->value)->where('estado', EstadoPago::PENDIENTE->value)->exists()) {
-            throw new ReglaNegocioException('Tiene un pago de repitencia en verificación. Retire primero su pago (RB-16).');
+            throw new ReglaNegocioException('Tiene un comprobante de repitencia en verificación. Use primero «Corregir comprobante» (RB-16).');
         }
         $matricula->detallesPorPagar()->delete();
         $this->auditoria->registrar('cancelar_repitencia', $matricula, $porPagar.' curso(s)');

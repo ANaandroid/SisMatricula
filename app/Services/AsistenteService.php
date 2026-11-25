@@ -108,7 +108,7 @@ class AsistenteService
             '- RB-12 montos: ficha de notas S/ '.number_format($montos['ficha_notas'], 2).'; derecho de matrícula S/ '.number_format($montos['matricula'], 2).'; repitencia S/ '.number_format($montos['repitencia_por_credito'], 2).' por crédito de cada curso.',
             '- RB-13: nota aprobatoria ≥ 13 (escala 0-20).',
             '- RB-15: una matrícula observada vuelve a revisión cuando el estudiante pulsa «Ya subsané la observación».',
-            '- RB-16: el estudiante puede «Modificar cursos» mientras no registre pago, y «Retirar pago» mientras Tesorería no lo confirme.',
+            '- RB-16: el estudiante puede «Modificar cursos» mientras no registre pago, y «Corregir comprobante» mientras Tesorería no lo revise. Corregir comprobante NO devuelve dinero: solo quita el voucher enviado para volver a registrarlo bien; el depósito sigue en la cuenta del instituto y cualquier diferencia se regulariza en Tesorería.',
             '- RB-17: un N.° de operación no puede usarse en dos vouchers.',
             '',
             '## Pasos en el sistema (menú del estudiante)',

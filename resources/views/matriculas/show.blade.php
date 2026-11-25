@@ -59,11 +59,29 @@
                         <a href="{{ route('matriculas.edit', $matricula) }}" class="btn btn-outline-primary w-100"><i class="bi bi-pencil-square"></i> Modificar cursos</a>
                     @endif
                     @if ($puedeRetirar)
-                        <form method="POST" action="{{ route('matriculas.retirar-pago', $matricula) }}" onsubmit="return confirm('¿Retirar su pago en verificación? Deberá registrar un nuevo voucher.')">
-                            @csrf @method('DELETE')
-                            <button class="btn btn-outline-danger w-100"><i class="bi bi-arrow-counterclockwise"></i> Retirar pago</button>
-                        </form>
-                        <p class="text-muted mt-2 mb-0">Puede retirarlo mientras Tesorería no lo confirme; luego podrá modificar sus cursos (RB-16).</p>
+                        <button type="button" class="btn btn-outline-danger w-100 mt-2" data-bs-toggle="modal" data-bs-target="#corregirComprobante"><i class="bi bi-arrow-counterclockwise"></i> Corregir comprobante</button>
+                        <p class="text-muted mt-2 mb-0">¿Subió una foto equivocada, escribió mal el N.° de operación o quiere cambiar sus cursos? Puede corregirlo mientras Tesorería no lo revise (RB-16).</p>
+                        <div class="modal fade" id="corregirComprobante" tabindex="-1" aria-labelledby="corregirComprobanteTitulo" aria-hidden="true">
+                            <div class="modal-dialog modal-dialog-centered">
+                                <form method="POST" action="{{ route('matriculas.retirar-pago', $matricula) }}" class="modal-content">
+                                    @csrf @method('DELETE')
+                                    <div class="modal-header"><h2 class="modal-title h5" id="corregirComprobanteTitulo">Corregir comprobante</h2>
+                                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+                                    <div class="modal-body">
+                                        <div class="alert alert-warning mb-3"><i class="bi bi-exclamation-triangle me-1"></i> <strong>Esto NO devuelve su dinero.</strong> Solo quita el comprobante que envió, para que pueda corregirlo.</div>
+                                        <ul class="mb-0">
+                                            <li>Su depósito sigue registrado en la cuenta del instituto.</li>
+                                            <li>Luego vuelva a registrar el <strong>mismo voucher</strong> con los datos correctos (puede usar el mismo N.° de operación).</li>
+                                            <li>Si ya depositó y cambia sus cursos, la diferencia se regulariza en Tesorería.</li>
+                                        </ul>
+                                    </div>
+                                    <div class="modal-footer">
+                                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                                        <button class="btn btn-danger"><i class="bi bi-arrow-counterclockwise"></i> Quitar comprobante para corregirlo</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
                     @endif
                 </div>
             @endif

@@ -126,7 +126,10 @@ class PagoService
         return strtoupper(preg_replace('/[\s\-]+/', '', $nOperacion));
     }
 
-    /** RB-16 / RF-21: el estudiante retira su voucher mientras Tesorería no haya confirmado ningún pago. */
+    /**
+     * RB-16 / RF-21: «Corregir comprobante». Quita el voucher en verificación para que el estudiante
+     * lo vuelva a registrar bien. NO es una devolución: el sistema no mueve dinero.
+     */
     public function retirar(Matricula $matricula): int
     {
         if ($this->enAmpliacion($matricula)) {
@@ -134,15 +137,15 @@ class PagoService
             $pendientes = $matricula->pagos()->where('tipo', TipoPago::REPITENCIA->value)->where('estado', EstadoPago::PENDIENTE->value)->get();
         } else {
             if ($matricula->estado !== EstadoMatricula::PENDIENTE) {
-                throw new ReglaNegocioException('Solo se retira el pago de una matrícula pendiente (RB-16).');
+                throw new ReglaNegocioException('Solo se corrige el comprobante de una matrícula pendiente (RB-16).');
             }
             if ($matricula->pagos()->where('estado', EstadoPago::CONFIRMADO->value)->exists()) {
-                throw new ReglaNegocioException('Tesorería ya confirmó un pago de esta matrícula: ya no puede retirarlo (RB-16).');
+                throw new ReglaNegocioException('Tesorería ya confirmó un pago de esta matrícula: ya no puede corregir el comprobante. Acérquese a Tesorería (RB-16).');
             }
             $pendientes = $matricula->pagos()->where('estado', EstadoPago::PENDIENTE->value)->get();
         }
         if ($pendientes->isEmpty()) {
-            throw new ReglaNegocioException('No tiene pagos en verificación para retirar.');
+            throw new ReglaNegocioException('No tiene comprobantes en verificación por corregir.');
         }
 
         DB::transaction(function () use ($pendientes) {
