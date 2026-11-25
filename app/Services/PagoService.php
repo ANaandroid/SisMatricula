@@ -38,13 +38,44 @@ class PagoService
         return array_diff_key($this->matriculas->montosRequeridos($matricula), array_flip($cubiertos));
     }
 
+    /**
+     * RB-18: pago de la repitencia agregada a una matrícula ya pagada o confirmada.
+     *
+     * @return array<string, float>
+     */
+    public function conceptosAmpliacion(Matricula $matricula): array
+    {
+        if (! $this->enAmpliacion($matricula)
+            || $matricula->pagos()->where('tipo', TipoPago::REPITENCIA->value)->where('estado', EstadoPago::PENDIENTE->value)->exists()) {
+            return [];
+        }
+        $monto = $this->matriculas->montoAmpliacion($matricula);
+
+        return $monto > 0 ? [TipoPago::REPITENCIA->value => $monto] : [];
+    }
+
+    /** RB-18: matrícula pagada o confirmada con cursos de repitencia agregados pendientes de pago. */
+    public function enAmpliacion(Matricula $matricula): bool
+    {
+        return in_array($matricula->estado, [EstadoMatricula::PAGADA, EstadoMatricula::CONFIRMADA], true)
+            && $matricula->detallesPorPagar()->exists();
+    }
+
+    /** Lo que el estudiante debe pagar ahora: la matrícula pendiente o la repitencia agregada (RB-18). */
+    public function porPagar(Matricula $matricula): array
+    {
+        return $matricula->estado === EstadoMatricula::PENDIENTE
+            ? $this->conceptosPendientes($matricula)
+            : $this->conceptosAmpliacion($matricula);
+    }
+
     /** RF-11: el estudiante registra el voucher; se crea un pago «pendiente» por concepto. */
     public function registrar(Matricula $matricula, string $nOperacion, UploadedFile $archivo): array
     {
-        if ($matricula->estado !== EstadoMatricula::PENDIENTE) {
-            throw new ReglaNegocioException('Solo se registran pagos de matrículas pendientes.');
+        if ($matricula->estado !== EstadoMatricula::PENDIENTE && ! $this->enAmpliacion($matricula)) {
+            throw new ReglaNegocioException('Solo se registran pagos de matrículas pendientes o de cursos de repitencia agregados.');
         }
-        $conceptos = $this->conceptosPendientes($matricula);
+        $conceptos = $this->porPagar($matricula);
         if ($conceptos === []) {
             throw new ReglaNegocioException('No hay conceptos por pagar: sus pagos ya están en verificación o confirmados.');
         }
@@ -98,13 +129,18 @@ class PagoService
     /** RB-16 / RF-21: el estudiante retira su voucher mientras Tesorería no haya confirmado ningún pago. */
     public function retirar(Matricula $matricula): int
     {
-        if ($matricula->estado !== EstadoMatricula::PENDIENTE) {
-            throw new ReglaNegocioException('Solo se retira el pago de una matrícula pendiente (RB-16).');
+        if ($this->enAmpliacion($matricula)) {
+            // RB-18: solo el pago de la repitencia agregada (los de la matrícula ya están confirmados).
+            $pendientes = $matricula->pagos()->where('tipo', TipoPago::REPITENCIA->value)->where('estado', EstadoPago::PENDIENTE->value)->get();
+        } else {
+            if ($matricula->estado !== EstadoMatricula::PENDIENTE) {
+                throw new ReglaNegocioException('Solo se retira el pago de una matrícula pendiente (RB-16).');
+            }
+            if ($matricula->pagos()->where('estado', EstadoPago::CONFIRMADO->value)->exists()) {
+                throw new ReglaNegocioException('Tesorería ya confirmó un pago de esta matrícula: ya no puede retirarlo (RB-16).');
+            }
+            $pendientes = $matricula->pagos()->where('estado', EstadoPago::PENDIENTE->value)->get();
         }
-        if ($matricula->pagos()->where('estado', EstadoPago::CONFIRMADO->value)->exists()) {
-            throw new ReglaNegocioException('Tesorería ya confirmó un pago de esta matrícula: ya no puede retirarlo (RB-16).');
-        }
-        $pendientes = $matricula->pagos()->where('estado', EstadoPago::PENDIENTE->value)->get();
         if ($pendientes->isEmpty()) {
             throw new ReglaNegocioException('No tiene pagos en verificación para retirar.');
         }
@@ -130,16 +166,19 @@ class PagoService
     public function confirmar(Pago $pago): void
     {
         $this->asegurarPendiente($pago);
+        $ampliacion = $this->esPagoDeAmpliacion($pago);
 
-        DB::transaction(function () use ($pago) {
+        DB::transaction(function () use ($pago, $ampliacion) {
             $pago->update(['estado' => EstadoPago::CONFIRMADO, 'motivo_rechazo' => null]);
             $this->auditoria->registrar('confirmar_pago', $pago);
-            if ($pago->matricula) {
+            if ($ampliacion) {
+                $this->matriculas->activarAmpliacion($pago->matricula);
+            } elseif ($pago->matricula) {
                 $this->evaluarMatricula($pago->matricula);
             }
         });
 
-        $this->avisarSiTerminoRevision($pago);
+        $this->avisarSiTerminoRevision($pago, $ampliacion);
     }
 
     public function rechazar(Pago $pago, string $motivo): void
@@ -166,6 +205,12 @@ class PagoService
         }
     }
 
+    /** RB-18: pago de repitencia de una matrícula que tiene cursos agregados por pagar. */
+    private function esPagoDeAmpliacion(Pago $pago): bool
+    {
+        return $pago->tipo === TipoPago::REPITENCIA && $pago->matricula && $pago->matricula->detallesPorPagar()->exists();
+    }
+
     private function asegurarPendiente(Pago $pago): void
     {
         if ($pago->estado !== EstadoPago::PENDIENTE) {
@@ -176,7 +221,7 @@ class PagoService
     /**
      * RF-24: un solo correo por voucher, cuando Tesorería terminó de revisar todos sus conceptos.
      */
-    private function avisarSiTerminoRevision(Pago $pago): void
+    private function avisarSiTerminoRevision(Pago $pago, bool $ampliacion = false): void
     {
         $delVoucher = Pago::where('matricula_id', $pago->matricula_id)->where('comprobante', $pago->comprobante)->get();
         if ($delVoucher->contains(fn (Pago $p) => $p->estado === EstadoPago::PENDIENTE)) {
@@ -185,6 +230,14 @@ class PagoService
         $rechazados = $delVoucher->filter(fn (Pago $p) => $p->estado === EstadoPago::RECHAZADO);
         $url = $pago->matricula_id ? route('matriculas.show', $pago->matricula_id) : route('pagos.index');
 
+        if ($rechazados->isEmpty() && $ampliacion) {
+            $this->notificaciones->avisar($pago->estudiante, 'Cursos de repitencia agregados', [
+                'Tesorería verificó su pago de repitencia con N.° de operación '.$pago->n_operacion.' por S/ '.number_format((float) $delVoucher->sum('monto'), 2).'.',
+                'Los cursos ya forman parte de su matrícula y figuran en su ficha.',
+            ], $url, 'Ver mi matrícula');
+
+            return;
+        }
         if ($rechazados->isEmpty()) {
             $this->notificaciones->avisar($pago->estudiante, 'Pago confirmado', [
                 'Tesorería verificó su pago con N.° de operación '.$pago->n_operacion.' por S/ '.number_format((float) $delVoucher->sum('monto'), 2).'.',

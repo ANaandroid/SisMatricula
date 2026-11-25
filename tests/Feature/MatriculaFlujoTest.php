@@ -224,4 +224,116 @@ class MatriculaFlujoTest extends TestCase
         $this->actingAs($otro->user)->get("/pagos/{$pago->id}/comprobante")->assertForbidden();
         $this->actingAs($duenio->user)->get("/pagos/{$pago->id}/comprobante")->assertOk();
     }
+
+    /** Matrícula regular pagada y confirmada SIN repitencia (para probar RB-18). */
+    private function confirmadaSinRepitencia(array $esc, Estudiante $est): Matricula
+    {
+        $this->actingAs($est->user)->post('/matriculas');
+        $m = $est->matriculas()->where('periodo_id', $esc['actual']->id)->firstOrFail();
+        $this->post('/pagos', ['matricula_id' => $m->id, 'n_operacion' => 'OP-BASE'.$est->id, 'comprobante' => UploadedFile::fake()->create('v.pdf', 50, 'application/pdf')]);
+        $tesoreria = $this->usuario(Rol::TESORERIA);
+        foreach ($m->pagos as $pago) {
+            $this->actingAs($tesoreria)->patch("/pagos/{$pago->id}/confirmar");
+        }
+        $this->actingAs($this->usuario(Rol::SECRETARIA))->patch("/matriculas/{$m->id}/confirmar");
+        $this->assertSame(EstadoMatricula::CONFIRMADA, $m->refresh()->estado);
+
+        return $m;
+    }
+
+    /** RF-27 / RB-18: agregar repitencia a una matrícula confirmada pagando solo la repitencia. */
+    public function test_agregar_repitencia_a_matricula_confirmada_paga_solo_la_repitencia(): void
+    {
+        Storage::fake('local');
+        config(['matriculas.montos.repitencia_por_credito' => 10.0]);
+        $esc = $this->escenario();
+        $est = $this->regular($esc, [15, 11, 16]);
+        $desaprobado = $esc['programa']->cursosDelCiclo(1)->values()[1];
+        $m = $this->confirmadaSinRepitencia($esc, $est);
+        $this->assertSame(3, $m->detalles()->count());
+
+        $this->actingAs($est->user)->get("/matriculas/{$m->id}")->assertSee('Agregar cursos de repitencia');
+        $this->get("/matriculas/{$m->id}/repitencia")->assertOk()->assertSee($desaprobado->nombre);
+        $this->post("/matriculas/{$m->id}/repitencia", ['cursos_repitencia' => [$desaprobado->id]])
+            ->assertRedirect("/pagos/create/{$m->id}");
+
+        // El curso queda pendiente de pago: no entra a la ficha y solo se cobra la repitencia.
+        $this->assertSame(1, $m->detallesPorPagar()->count());
+        $this->assertSame(EstadoMatricula::CONFIRMADA, $m->refresh()->estado);
+        $this->get("/pagos/create/{$m->id}")->assertOk()->assertSee('30.00')->assertDontSee('Derecho de matrícula');
+        $this->get("/matriculas/{$m->id}")->assertSee('Pendiente de pago');
+
+        // Pagar → retirar → pagar de nuevo (RB-16 también aplica a la ampliación)
+        $this->post('/pagos', ['matricula_id' => $m->id, 'n_operacion' => 'OP-REP1', 'comprobante' => UploadedFile::fake()->create('r.pdf', 50, 'application/pdf')])->assertRedirect();
+        $pago = $m->pagos()->where('estado', 'pendiente')->firstOrFail();
+        $this->assertSame('repitencia', $pago->tipo->value);
+        $this->assertSame('30.00', $pago->monto);
+        $this->delete("/matriculas/{$m->id}/repitencia")->assertSessionHas('error'); // no se cancela con pago en verificación
+        $this->delete("/matriculas/{$m->id}/pagos")->assertSessionHas('success');
+        $this->assertSame(0, $m->pagos()->where('estado', 'pendiente')->count());
+        $this->assertSame(EstadoMatricula::CONFIRMADA, $m->refresh()->estado);
+
+        $this->post('/pagos', ['matricula_id' => $m->id, 'n_operacion' => 'OP-REP2', 'comprobante' => UploadedFile::fake()->create('r2.pdf', 50, 'application/pdf')]);
+        $pago = $m->pagos()->where('estado', 'pendiente')->firstOrFail();
+
+        // Tesorería confirma → el curso pasa a la matrícula y a la ficha
+        $this->actingAs($this->usuario(Rol::TESORERIA))->patch("/pagos/{$pago->id}/confirmar")->assertRedirect();
+        $this->assertSame(0, $m->detallesPorPagar()->count());
+        $this->assertSame(4, $m->detallesActivos()->count());
+        $this->assertSame(EstadoMatricula::CONFIRMADA, $m->refresh()->estado);
+        $this->assertDatabaseHas('auditoria', ['accion' => 'repitencia_agregada', 'entidad_id' => $m->id]);
+        $this->actingAs($est->user)->get("/matriculas/{$m->id}/ficha")->assertOk();
+
+        // Ya no quedan desaprobados por agregar
+        $this->get("/matriculas/{$m->id}/repitencia")->assertRedirect("/matriculas/{$m->id}");
+    }
+
+    /** RB-18: validaciones de la ampliación. */
+    public function test_reglas_al_agregar_repitencia(): void
+    {
+        Storage::fake('local');
+        $esc = $this->escenario();
+        $est = $this->regular($esc, [15, 11, 16]);
+        $aprobado = $esc['programa']->cursosDelCiclo(1)->values()[0];
+        $desaprobado = $esc['programa']->cursosDelCiclo(1)->values()[1];
+
+        // Con la matrícula pendiente se usa «Modificar cursos», no la ampliación
+        $this->actingAs($est->user)->post('/matriculas');
+        $m = $est->matriculas()->where('periodo_id', $esc['actual']->id)->firstOrFail();
+        $this->post("/matriculas/{$m->id}/repitencia", ['cursos_repitencia' => [$desaprobado->id]])->assertSessionHas('error');
+        $m->delete();
+
+        $m = $this->confirmadaSinRepitencia($esc, $est);
+        $this->actingAs($est->user);
+
+        // Un curso aprobado no se agrega; elegir nada tampoco
+        $this->post("/matriculas/{$m->id}/repitencia", ['cursos_repitencia' => [$aprobado->id]])->assertSessionHas('error');
+        $this->post("/matriculas/{$m->id}/repitencia", [])->assertSessionHasErrors('cursos_repitencia');
+
+        // Otro estudiante no puede
+        $otro = Estudiante::factory()->create(['programa_id' => $esc['programa']->id]);
+        $this->actingAs($otro->user)->post("/matriculas/{$m->id}/repitencia", ['cursos_repitencia' => [$desaprobado->id]])->assertForbidden();
+
+        // Agregar y cancelar antes de pagar
+        $this->actingAs($est->user)->post("/matriculas/{$m->id}/repitencia", ['cursos_repitencia' => [$desaprobado->id]]);
+        $this->assertSame(1, $m->detallesPorPagar()->count());
+        $this->post("/matriculas/{$m->id}/repitencia", ['cursos_repitencia' => [$desaprobado->id]])->assertSessionHas('error'); // una solicitud a la vez
+        $this->delete("/matriculas/{$m->id}/repitencia")->assertSessionHas('success');
+        $this->assertSame(3, $m->detalles()->count());
+
+        // Pago rechazado: los cursos siguen pendientes y puede registrar otro voucher
+        $this->post("/matriculas/{$m->id}/repitencia", ['cursos_repitencia' => [$desaprobado->id]]);
+        $this->post('/pagos', ['matricula_id' => $m->id, 'n_operacion' => 'OP-R1', 'comprobante' => UploadedFile::fake()->create('r.pdf', 50, 'application/pdf')]);
+        $pago = $m->pagos()->where('estado', 'pendiente')->firstOrFail();
+        $this->actingAs($this->usuario(Rol::TESORERIA))->patch("/pagos/{$pago->id}/rechazar", ['motivo' => 'Voucher ilegible']);
+        $this->assertSame(1, $m->detallesPorPagar()->count());
+        $this->actingAs($est->user)->post('/pagos', ['matricula_id' => $m->id, 'n_operacion' => 'OP-R2', 'comprobante' => UploadedFile::fake()->create('r2.pdf', 50, 'application/pdf')])->assertSessionHasNoErrors();
+        $this->assertSame(1, $m->pagos()->where('estado', 'pendiente')->count());
+
+        // Fuera de fechas de matrícula ya no se agrega
+        $this->delete("/matriculas/{$m->id}/pagos");
+        $this->delete("/matriculas/{$m->id}/repitencia");
+        $esc['actual']->update(['fecha_fin_matricula' => now()->subDay()]);
+        $this->get("/matriculas/{$m->id}/repitencia")->assertRedirect("/matriculas/{$m->id}");
+    }
 }

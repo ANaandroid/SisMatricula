@@ -17,12 +17,18 @@
                     <thead class="table-light"><tr><th>Curso</th><th>Ciclo</th><th>Créd.</th><th>Tipo</th></tr></thead>
                     <tbody>
                     @foreach ($matricula->detalles->sortBy('curso.nombre') as $d)
-                        <tr><td>{{ $d->curso->nombre }}</td><td>{{ $d->curso->ciclo }}</td><td>{{ $d->curso->creditos }}</td><td>{{ $d->tipo->label() }}</td></tr>
+                        <tr @class(['table-warning' => $d->pendiente_pago])><td>{{ $d->curso->nombre }}</td><td>{{ $d->curso->ciclo }}</td><td>{{ $d->curso->creditos }}</td>
+                            <td>{{ $d->tipo->label() }}@if ($d->pendiente_pago) <span class="badge text-bg-warning">Pendiente de pago</span>@endif</td></tr>
                     @endforeach
                     </tbody>
                 </table>
             </div>
         </div>
+        @if ($ampliacion)
+            <div class="alert alert-warning mt-3 small mb-0">
+                <i class="bi bi-hourglass-split me-1"></i> Los cursos marcados «Pendiente de pago» se suman a su matrícula y a su ficha cuando Tesorería confirme el pago de la repitencia (RB-18).
+            </div>
+        @endif
         @if ($matricula->observaciones)
             <div class="alert alert-{{ $matricula->estado->value === 'observada' ? 'danger' : 'secondary' }} mt-3">
                 <strong>Observación:</strong> {{ $matricula->observaciones }}
@@ -63,6 +69,20 @@
             @endif
             @if ($pendientes && $matricula->estado->value === 'pendiente' && auth()->user()->tieneRol('estudiante'))
                 <div class="card-footer bg-body"><a href="{{ route('pagos.create', $matricula) }}" class="btn btn-primary w-100"><i class="bi bi-upload"></i> Registrar pago (S/ {{ number_format(array_sum($pendientes), 2) }})</a></div>
+            @endif
+            @if (auth()->user()->tieneRol('estudiante') && ($puedeAgregar || $ampliacion))
+                <div class="card-footer bg-body small">
+                    @if ($porPagarAmpliacion)
+                        <a href="{{ route('pagos.create', $matricula) }}" class="btn btn-primary w-100"><i class="bi bi-upload"></i> Pagar repitencia agregada (S/ {{ number_format(array_sum($porPagarAmpliacion), 2) }})</a>
+                        <form method="POST" action="{{ route('matriculas.repitencia.cancelar', $matricula) }}" class="mt-2" onsubmit="return confirm('¿Quitar los cursos de repitencia pendientes de pago?')">
+                            @csrf @method('DELETE')
+                            <button class="btn btn-outline-secondary w-100"><i class="bi bi-x-circle"></i> Ya no deseo esos cursos</button>
+                        </form>
+                    @elseif ($puedeAgregar)
+                        <a href="{{ route('matriculas.repitencia', $matricula) }}" class="btn btn-outline-primary w-100"><i class="bi bi-plus-circle"></i> Agregar cursos de repitencia</a>
+                        <p class="text-muted mt-2 mb-0">Puede llevar sus cursos desaprobados pagando solo la repitencia (RB-18).</p>
+                    @endif
+                </div>
             @endif
         </div>
     </div>

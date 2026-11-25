@@ -34,7 +34,8 @@ class PagoController extends Controller
 
         return view('pagos.create', [
             'matricula' => $matricula,
-            'conceptos' => $this->servicio->conceptosPendientes($matricula),
+            'conceptos' => $this->servicio->porPagar($matricula),
+            'ampliacion' => $this->servicio->enAmpliacion($matricula),
             'costoRepitencia' => config('matriculas.montos.repitencia_por_credito'),
             'repitencias' => $matricula->detalles()->where('tipo', 'repitencia')->count(),
         ]);

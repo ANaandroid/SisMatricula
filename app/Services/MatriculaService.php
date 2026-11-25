@@ -158,8 +158,8 @@ class MatriculaService
         $ids = $this->validarRepitencia($datos, $cursosRepitencia);
 
         return DB::transaction(function () use ($matricula, $ids) {
-            $antes = $matricula->detalles()->where('tipo', TipoDetalle::REPITENCIA->value)->count();
-            $matricula->detalles()->where('tipo', TipoDetalle::REPITENCIA->value)->delete();
+            $antes = $matricula->detallesActivos()->where('tipo', TipoDetalle::REPITENCIA->value)->count();
+            $matricula->detallesActivos()->where('tipo', TipoDetalle::REPITENCIA->value)->delete();
             foreach ($ids as $cursoId) {
                 $matricula->detalles()->create(['curso_id' => $cursoId, 'tipo' => TipoDetalle::REPITENCIA]);
             }
@@ -201,7 +201,8 @@ class MatriculaService
         $out[TipoPago::MATRICULA->value] = $montos['matricula'];
 
         // Repitencia: cada curso cuesta según sus créditos (créditos × monto por crédito).
-        $creditos = (int) $matricula->detalles()
+        // La repitencia agregada después (RB-18) se cobra aparte: ver montoAmpliacion().
+        $creditos = (int) $matricula->detallesActivos()
             ->where('tipo', TipoDetalle::REPITENCIA->value)
             ->join('cursos', 'cursos.id', '=', 'matricula_detalles.curso_id')
             ->sum('cursos.creditos');
@@ -210,6 +211,102 @@ class MatriculaService
         }
 
         return $out;
+    }
+
+    /**
+     * RB-18: cursos desaprobados que el estudiante aún puede agregar a una matrícula ya pagada.
+     * Vacío si la matrícula no admite ampliación (estado, fechas o una ampliación en curso).
+     */
+    public function cursosParaAgregar(Matricula $matricula): \Illuminate\Support\Collection
+    {
+        if (! in_array($matricula->estado, [EstadoMatricula::PAGADA, EstadoMatricula::CONFIRMADA], true)
+            || $matricula->detallesPorPagar()->exists()) {
+            return collect();
+        }
+        $periodo = Periodo::activo()->first();
+        if (! $periodo || $periodo->id !== $matricula->periodo_id || ! $periodo->matriculaAbierta()) {
+            return collect();
+        }
+        $estudiante = $matricula->estudiante;
+        if (! $estudiante->esApto()) {
+            return collect();
+        }
+        $llevados = $matricula->detalles()->pluck('curso_id');
+
+        return $estudiante->cursosDesaprobados()->reject(fn ($c) => $llevados->contains($c->id))->values();
+    }
+
+    /**
+     * RF-27 / RB-18: agrega cursos de repitencia a una matrícula pagada o confirmada.
+     * Quedan «pendientes de pago»; solo se cobra la repitencia (sin matrícula ni ficha).
+     */
+    public function agregarRepitencia(Matricula $matricula, array $cursosRepitencia): Matricula
+    {
+        if (! in_array($matricula->estado, [EstadoMatricula::PAGADA, EstadoMatricula::CONFIRMADA], true)) {
+            throw new ReglaNegocioException('Solo se agregan cursos de repitencia a una matrícula pagada o confirmada (RB-18).');
+        }
+        if ($matricula->detallesPorPagar()->exists()) {
+            throw new ReglaNegocioException('Ya tiene cursos de repitencia agregados pendientes de pago. Pague o cancele esa solicitud primero (RB-18).');
+        }
+        $disponibles = $this->cursosParaAgregar($matricula);
+        if ($disponibles->isEmpty()) {
+            throw new ReglaNegocioException('No hay cursos de repitencia por agregar o está fuera de las fechas de matrícula (RB-01, RB-18).');
+        }
+        $ids = collect($cursosRepitencia)->map(fn ($id) => (int) $id)->unique()->values();
+        if ($ids->isEmpty()) {
+            throw new ReglaNegocioException('Elija al menos un curso de repitencia.');
+        }
+        if ($ids->diff($disponibles->pluck('id'))->isNotEmpty()) {
+            throw new ReglaNegocioException('Solo puede elegir como repitencia cursos que tiene desaprobados y que aún no lleva (RF-10).');
+        }
+
+        return DB::transaction(function () use ($matricula, $ids) {
+            foreach ($ids as $cursoId) {
+                $matricula->detalles()->create(['curso_id' => $cursoId, 'tipo' => TipoDetalle::REPITENCIA, 'pendiente_pago' => true]);
+            }
+            $monto = $this->montoAmpliacion($matricula);
+            $this->auditoria->registrar('agregar_repitencia', $matricula, $ids->count().' curso(s), S/ '.number_format($monto, 2));
+            if ($monto <= 0) {
+                $this->activarAmpliacion($matricula); // sin costo de repitencia configurado: no hay nada que pagar
+            }
+
+            return $matricula->refresh();
+        });
+    }
+
+    /** RB-18: monto de la repitencia agregada pendiente de pago (créditos × monto por crédito). */
+    public function montoAmpliacion(Matricula $matricula): float
+    {
+        $creditos = (int) $matricula->detallesPorPagar()
+            ->join('cursos', 'cursos.id', '=', 'matricula_detalles.curso_id')
+            ->sum('cursos.creditos');
+
+        return $creditos > 0 ? self::costoRepitencia($creditos) : 0.0;
+    }
+
+    /** RB-18: el estudiante desiste de los cursos agregados mientras no tenga un pago en verificación. */
+    public function cancelarAmpliacion(Matricula $matricula): void
+    {
+        $porPagar = $matricula->detallesPorPagar()->count();
+        if ($porPagar === 0) {
+            throw new ReglaNegocioException('No tiene cursos de repitencia pendientes de pago.');
+        }
+        if ($matricula->pagos()->where('tipo', TipoPago::REPITENCIA->value)->where('estado', EstadoPago::PENDIENTE->value)->exists()) {
+            throw new ReglaNegocioException('Tiene un pago de repitencia en verificación. Retire primero su pago (RB-16).');
+        }
+        $matricula->detallesPorPagar()->delete();
+        $this->auditoria->registrar('cancelar_repitencia', $matricula, $porPagar.' curso(s)');
+    }
+
+    /** RB-18: al confirmar Tesorería el pago, los cursos agregados pasan a la matrícula. */
+    public function activarAmpliacion(Matricula $matricula): int
+    {
+        $n = $matricula->detallesPorPagar()->update(['pendiente_pago' => false]);
+        if ($n > 0) {
+            $this->auditoria->registrar('repitencia_agregada', $matricula, $n.' curso(s)');
+        }
+
+        return $n;
     }
 
     /** RB-12: costo de repitencia para una cantidad de créditos. */
@@ -298,7 +395,8 @@ class MatriculaService
         if ($matricula->estado !== EstadoMatricula::CONFIRMADA) {
             throw new ReglaNegocioException('La ficha de matrícula solo se emite para matrículas confirmadas (RF-13).');
         }
-        $matricula->load(['estudiante.programa', 'periodo', 'detalles.curso']);
+        $matricula->load(['estudiante.programa', 'periodo', 'detallesActivos.curso']);
+        $matricula->setRelation('detalles', $matricula->detallesActivos);
 
         $codigo = self::codigoVerificacion($matricula);
         $url = route('verificar', $codigo);

@@ -35,6 +35,18 @@ class Matricula extends Model
         return $this->hasMany(MatriculaDetalle::class);
     }
 
+    /** Cursos vigentes: excluye la repitencia agregada que aún espera su pago (RB-18). */
+    public function detallesActivos(): HasMany
+    {
+        return $this->detalles()->where('pendiente_pago', false);
+    }
+
+    /** RB-18: cursos de repitencia agregados que esperan la confirmación de su pago. */
+    public function detallesPorPagar(): HasMany
+    {
+        return $this->detalles()->where('pendiente_pago', true);
+    }
+
     public function cursos(): BelongsToMany
     {
         return $this->belongsToMany(Curso::class, 'matricula_detalles')->withPivot('tipo')->withTimestamps();

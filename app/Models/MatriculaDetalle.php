@@ -8,11 +8,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class MatriculaDetalle extends Model
 {
-    protected $fillable = ['matricula_id', 'curso_id', 'tipo'];
+    protected $fillable = ['matricula_id', 'curso_id', 'tipo', 'pendiente_pago'];
 
     protected function casts(): array
     {
-        return ['tipo' => TipoDetalle::class];
+        return ['tipo' => TipoDetalle::class, 'pendiente_pago' => 'boolean'];
     }
 
     public function matricula(): BelongsTo

@@ -103,6 +103,7 @@ class AsistenteService
             '- RB-03/RB-04: el ingresante no paga ficha de notas; el regular sí, y su ficha se genera sola.',
             '- RB-05/RB-10: Tesorería verifica el voucher; después Secretaría Académica confirma la matrícula.',
             '- RB-06/RB-07: los cursos desaprobados se pueden llevar en repitencia (curso por curso, pago aparte) o postergar.',
+            '- RB-18: si ya pagó o confirmó su matrícula, puede agregar después cursos desaprobados desde el detalle de su matrícula («Agregar cursos de repitencia»), pagando solo la repitencia; se suman cuando Tesorería confirma ese pago.',
             '- RB-11: con 5 cursos desaprobados pendientes el estudiante es retirado y no puede matricularse; con más de 4 no procede la matrícula. Al aprobar un curso desaprobado el conteo baja.',
             '- RB-12 montos: ficha de notas S/ '.number_format($montos['ficha_notas'], 2).'; derecho de matrícula S/ '.number_format($montos['matricula'], 2).'; repitencia S/ '.number_format($montos['repitencia_por_credito'], 2).' por crédito de cada curso.',
             '- RB-13: nota aprobatoria ≥ 13 (escala 0-20).',
@@ -149,7 +150,7 @@ class AsistenteService
 
         $lineas[] = '- Matrícula '.$periodo->nombre.': estado «'.$matricula->estado->label().'», ciclo '.$matricula->ciclo.'.'
             .($matricula->observaciones ? ' Observación/motivo: '.$matricula->observaciones : '');
-        $lineas[] = '- Cursos: '.$matricula->detalles->map(fn ($d) => $d->curso->nombre.' ('.$d->tipo->label().')')->implode('; ');
+        $lineas[] = '- Cursos: '.$matricula->detalles->map(fn ($d) => $d->curso->nombre.' ('.$d->tipo->label().($d->pendiente_pago ? ', agregado y pendiente de pago' : '').')')->implode('; ');
         $montos = app(MatriculaService::class)->montosRequeridos($matricula);
         $lineas[] = '- Montos de esta matrícula: '.collect($montos)->map(fn ($m, $t) => \App\Enums\TipoPago::from($t)->label().' S/ '.number_format($m, 2))->implode('; ').' · total S/ '.number_format(array_sum($montos), 2);
         $lineas[] = '- Pagos: '.($matricula->pagos->isEmpty() ? 'ninguno registrado' : $matricula->pagos->map(fn ($p) => $p->tipo->label().' S/ '.number_format((float) $p->monto, 2).' op. '.$p->n_operacion.' → '.$p->estado->value.($p->estado === EstadoPago::RECHAZADO && $p->motivo_rechazo ? ' (motivo: '.$p->motivo_rechazo.')' : ''))->implode('; '));

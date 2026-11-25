@@ -3,6 +3,9 @@
 @section('page_heading', 'Registrar pago · Matrícula '.$matricula->periodo->nombre)
 
 @section('page_content')
+@if ($ampliacion)
+    <div class="alert alert-info"><i class="bi bi-plus-circle me-1"></i> Pago de los cursos de repitencia agregados: no se vuelve a cobrar la matrícula ni la ficha de notas (RB-18).</div>
+@endif
 <div class="row g-3">
     <div class="col-lg-5">
         <div class="card shadow-sm">

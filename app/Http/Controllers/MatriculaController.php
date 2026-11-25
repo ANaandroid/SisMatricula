@@ -136,10 +136,59 @@ class MatriculaController extends Controller
             'montos' => $this->servicio->montosRequeridos($matricula),
             'pendientes' => $pagos->conceptosPendientes($matricula),
             'puedeModificar' => $this->servicio->puedeModificar($matricula),
-            'puedeRetirar' => $matricula->estado->value === 'pendiente'
+            'puedeRetirar' => ($matricula->estado->value === 'pendiente'
                 && $matricula->pagos->contains(fn ($p) => $p->estado->value === 'pendiente')
-                && ! $matricula->pagos->contains(fn ($p) => $p->estado->value === 'confirmado'),
+                && ! $matricula->pagos->contains(fn ($p) => $p->estado->value === 'confirmado'))
+                || ($pagos->enAmpliacion($matricula) && $matricula->pagos->contains(fn ($p) => $p->tipo->value === 'repitencia' && $p->estado->value === 'pendiente')),
+            'ampliacion' => $pagos->enAmpliacion($matricula),
+            'porPagarAmpliacion' => $pagos->conceptosAmpliacion($matricula),
+            'puedeAgregar' => $this->servicio->cursosParaAgregar($matricula)->isNotEmpty(),
         ]);
+    }
+
+    /** RF-27: elegir cursos de repitencia para agregar a una matrícula pagada o confirmada (RB-18). */
+    public function repitencia(Matricula $matricula): View|RedirectResponse
+    {
+        $this->authorize('modificar', $matricula);
+        $disponibles = $this->servicio->cursosParaAgregar($matricula);
+        if ($disponibles->isEmpty()) {
+            return redirect()->route('matriculas.show', $matricula)->with('error', 'No hay cursos de repitencia por agregar a esta matrícula, o está fuera de las fechas de matrícula (RB-18).');
+        }
+
+        return view('matriculas.repitencia', [
+            'matricula' => $matricula->load('periodo'),
+            'disponibles' => $disponibles,
+            'porCredito' => (float) config('matriculas.montos.repitencia_por_credito'),
+        ]);
+    }
+
+    public function agregarRepitencia(Request $request, Matricula $matricula): RedirectResponse
+    {
+        $this->authorize('modificar', $matricula);
+        $request->validate(['cursos_repitencia' => ['required', 'array', 'min:1'], 'cursos_repitencia.*' => ['integer']],
+            ['cursos_repitencia.required' => 'Elija al menos un curso de repitencia.']);
+        try {
+            $this->servicio->agregarRepitencia($matricula, $request->input('cursos_repitencia', []));
+        } catch (ReglaNegocioException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+        if (! $matricula->detallesPorPagar()->exists()) {
+            return redirect()->route('matriculas.show', $matricula)->with('success', 'Cursos de repitencia agregados a su matrícula.');
+        }
+
+        return redirect()->route('pagos.create', $matricula)->with('success', 'Cursos agregados. Pague solo la repitencia para que se sumen a su matrícula.');
+    }
+
+    public function cancelarRepitencia(Matricula $matricula): RedirectResponse
+    {
+        $this->authorize('modificar', $matricula);
+        try {
+            $this->servicio->cancelarAmpliacion($matricula);
+        } catch (ReglaNegocioException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return redirect()->route('matriculas.show', $matricula)->with('success', 'Se quitaron los cursos de repitencia pendientes de pago.');
     }
 
     public function ficha(Matricula $matricula): Response|RedirectResponse
