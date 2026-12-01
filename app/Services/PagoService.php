@@ -8,7 +8,9 @@ use App\Enums\TipoPago;
 use App\Exceptions\ReglaNegocioException;
 use App\Models\Matricula;
 use App\Models\Pago;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -83,8 +85,9 @@ class PagoService
         try {
             // Las reglas se verifican con la matrícula bloqueada: un doble clic o dos pestañas
             // no pueden registrar el mismo concepto dos veces.
-            $pagos = DB::transaction(function () use ($matricula, $nOperacion, $ruta) {
-                $this->bloquearMatricula($matricula);
+            // Además, un candado por N.° de operación: dos estudiantes con la misma captura no pasan a la vez (RB-17).
+            $pagos = Cache::lock('pago-operacion:'.$nOperacion, 15)->block(10, fn () => DB::transaction(function () use ($matricula, $nOperacion, $ruta) {
+                $this->matriculas->bloquear($matricula);
                 if ($matricula->estado !== EstadoMatricula::PENDIENTE && ! $this->enAmpliacion($matricula)) {
                     throw new ReglaNegocioException('Solo se registran pagos de matrículas pendientes o de cursos de repitencia agregados.');
                 }
@@ -117,10 +120,12 @@ class PagoService
                 }
 
                 return $creados;
-            });
+            }));
         } catch (Throwable $e) {
             Storage::disk('local')->delete($ruta); // sin pago registrado no queda un voucher huérfano
-            throw $e;
+            throw $e instanceof LockTimeoutException
+                ? new ReglaNegocioException('Se está registrando otro pago con el mismo N.° de operación. Intente de nuevo en unos segundos.')
+                : $e;
         }
 
         Log::info('Pago registrado para verificación de Tesorería', ['matricula' => $matricula->id, 'operacion' => $nOperacion]);
@@ -142,7 +147,7 @@ class PagoService
     {
         // Con la matrícula bloqueada, Tesorería no puede confirmar el voucher mientras se quita.
         $pendientes = DB::transaction(function () use ($matricula) {
-            $this->bloquearMatricula($matricula);
+            $this->matriculas->bloquear($matricula);
             if ($this->enAmpliacion($matricula)) {
                 // RB-18: solo el pago de la repitencia agregada (los de la matrícula ya están confirmados).
                 $pendientes = $matricula->pagos()->where('tipo', TipoPago::REPITENCIA->value)->where('estado', EstadoPago::PENDIENTE->value)->get();
@@ -199,6 +204,9 @@ class PagoService
         // y al confirmar dos conceptos a la vez la matrícula igual pasa a «pagada».
         $ampliacion = DB::transaction(function () use ($pago) {
             $this->bloquearPendiente($pago);
+            if ($pago->matricula?->estado === EstadoMatricula::ANULADA) {
+                throw new ReglaNegocioException('La matrícula de este pago fue anulada: no se puede confirmar. Rechácelo indicando el motivo.');
+            }
             $ampliacion = $this->esPagoDeAmpliacion($pago);
 
             $pago->update(['estado' => EstadoPago::CONFIRMADO, 'motivo_rechazo' => null]);
@@ -247,21 +255,12 @@ class PagoService
         return $pago->tipo === TipoPago::REPITENCIA && $pago->matricula && $pago->matricula->detallesPorPagar()->exists();
     }
 
-    /** Bloquea la fila de la matrícula hasta el fin de la transacción y recarga su estado. */
-    private function bloquearMatricula(Matricula $matricula): void
-    {
-        $actual = Matricula::whereKey($matricula->getKey())->lockForUpdate()->first();
-        if (! $actual) {
-            throw new ReglaNegocioException('La matrícula ya no existe.');
-        }
-        $matricula->setRawAttributes($actual->getAttributes(), true);
-    }
-
     /** Bloquea matrícula y pago (siempre en ese orden) y exige que el pago siga pendiente. */
     private function bloquearPendiente(Pago $pago): void
     {
+        // La matrícula se bloquea antes de cualquier otra lectura (no se usa $pago->matricula, que la leería sin bloqueo).
         if ($pago->matricula_id) {
-            $this->bloquearMatricula($pago->matricula);
+            $pago->setRelation('matricula', $this->matriculas->bloquear((int) $pago->matricula_id));
         }
         $actual = Pago::whereKey($pago->getKey())->lockForUpdate()->first();
         if (! $actual) {

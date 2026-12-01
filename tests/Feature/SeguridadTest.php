@@ -65,6 +65,16 @@ class SeguridadTest extends TestCase
         $this->assertCount($antes, Storage::disk('local')->allFiles());
     }
 
+    public function test_no_se_confirma_el_pago_de_una_matricula_anulada(): void
+    {
+        [, $m, $pago] = $this->matriculaConVoucher();
+        $this->actingAs($this->usuario(Rol::SECRETARIA))->patch("/matriculas/{$m->id}/anular", ['motivo' => 'Duplicada']);
+
+        $this->actingAs($this->usuario(Rol::TESORERIA))->patch("/pagos/{$pago->id}/confirmar")->assertSessionHas('error');
+        $this->assertSame(EstadoPago::PENDIENTE, $pago->refresh()->estado);
+        $this->patch("/pagos/{$pago->id}/rechazar", ['motivo' => 'Matrícula anulada'])->assertSessionHas('success');
+    }
+
     public function test_secretaria_no_confirma_dos_veces(): void
     {
         [, $m, $pago] = $this->matriculaConVoucher();

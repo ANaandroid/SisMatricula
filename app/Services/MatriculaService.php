@@ -91,8 +91,11 @@ class MatriculaService
 
         try {
             return DB::transaction(fn () => $this->crearMatricula($estudiante, $datos, $cursosRepitencia));
-        } catch (UniqueConstraintViolationException) {
+        } catch (UniqueConstraintViolationException $e) {
             // Doble envío del formulario: el índice único (estudiante, período) detuvo la segunda matrícula.
+            if (! Matricula::where('estudiante_id', $estudiante->id)->where('periodo_id', $datos['periodo']->id)->exists()) {
+                throw $e; // otra restricción (p. ej. un curso repetido): no es una matrícula duplicada
+            }
             throw new ReglaNegocioException('Ya existe una matrícula registrada en el período '.$datos['periodo']->nombre.'.');
         }
     }
@@ -153,6 +156,16 @@ class MatriculaService
 
     /** RB-16 / RF-21: re-elige los cursos de repitencia de una matrícula pendiente sin pagos. */
     public function modificar(Matricula $matricula, array $cursosRepitencia = []): Matricula
+    {
+        // Con la matrícula bloqueada: otra pestaña no puede registrar un pago mientras cambian los cursos.
+        return DB::transaction(function () use ($matricula, $cursosRepitencia) {
+            $this->bloquear($matricula);
+
+            return $this->aplicarModificacion($matricula, $cursosRepitencia);
+        });
+    }
+
+    private function aplicarModificacion(Matricula $matricula, array $cursosRepitencia): Matricula
     {
         if ($matricula->estado !== EstadoMatricula::PENDIENTE) {
             throw new ReglaNegocioException('Solo se modifica una matrícula pendiente (RB-16).');
@@ -255,6 +268,15 @@ class MatriculaService
      */
     public function agregarRepitencia(Matricula $matricula, array $cursosRepitencia): Matricula
     {
+        return DB::transaction(function () use ($matricula, $cursosRepitencia) {
+            $this->bloquear($matricula);
+
+            return $this->aplicarRepitencia($matricula, $cursosRepitencia);
+        });
+    }
+
+    private function aplicarRepitencia(Matricula $matricula, array $cursosRepitencia): Matricula
+    {
         if (! in_array($matricula->estado, [EstadoMatricula::PAGADA, EstadoMatricula::CONFIRMADA], true)) {
             throw new ReglaNegocioException('Solo se agregan cursos de repitencia a una matrícula pagada o confirmada (RB-18).');
         }
@@ -300,15 +322,39 @@ class MatriculaService
     /** RB-18: el estudiante desiste de los cursos agregados mientras no tenga un pago en verificación. */
     public function cancelarAmpliacion(Matricula $matricula): void
     {
-        $porPagar = $matricula->detallesPorPagar()->count();
-        if ($porPagar === 0) {
-            throw new ReglaNegocioException('No tiene cursos de repitencia pendientes de pago.');
+        DB::transaction(function () use ($matricula) {
+            $this->bloquear($matricula);
+            $porPagar = $matricula->detallesPorPagar()->count();
+            if ($porPagar === 0) {
+                throw new ReglaNegocioException('No tiene cursos de repitencia pendientes de pago.');
+            }
+            if ($matricula->pagos()->where('tipo', TipoPago::REPITENCIA->value)->where('estado', EstadoPago::PENDIENTE->value)->exists()) {
+                throw new ReglaNegocioException('Tiene un comprobante de repitencia en verificación. Use primero «Corregir comprobante» (RB-16).');
+            }
+            $matricula->detallesPorPagar()->delete();
+            $this->auditoria->registrar('cancelar_repitencia', $matricula, $porPagar.' curso(s)');
+        });
+    }
+
+    /**
+     * Bloquea la fila de la matrícula hasta el fin de la transacción (SELECT … FOR UPDATE) y recarga su estado.
+     * Todo cambio de cursos o pagos de una matrícula pasa por aquí, así esas operaciones nunca se cruzan.
+     * Debe ser la PRIMERA lectura de la transacción: en MySQL una lectura previa fija una foto vieja de los datos.
+     */
+    public function bloquear(Matricula|int $matricula): Matricula
+    {
+        $id = $matricula instanceof Matricula ? $matricula->getKey() : $matricula;
+        $actual = Matricula::whereKey($id)->lockForUpdate()->first();
+        if (! $actual) {
+            throw new ReglaNegocioException('La matrícula ya no existe.');
         }
-        if ($matricula->pagos()->where('tipo', TipoPago::REPITENCIA->value)->where('estado', EstadoPago::PENDIENTE->value)->exists()) {
-            throw new ReglaNegocioException('Tiene un comprobante de repitencia en verificación. Use primero «Corregir comprobante» (RB-16).');
+        if ($matricula instanceof Matricula) {
+            $matricula->setRawAttributes($actual->getAttributes(), true);
+
+            return $matricula;
         }
-        $matricula->detallesPorPagar()->delete();
-        $this->auditoria->registrar('cancelar_repitencia', $matricula, $porPagar.' curso(s)');
+
+        return $actual;
     }
 
     /** RB-18: al confirmar Tesorería el pago, los cursos agregados pasan a la matrícula. */
