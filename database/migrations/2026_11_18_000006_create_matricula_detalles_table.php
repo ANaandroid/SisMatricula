@@ -1,13 +1,6 @@
 <?php
 
-use App\Enums\EstadoMatricula;
-use App\Enums\EstadoEstudiante;
-use App\Enums\EstadoNota;
-use App\Enums\EstadoPago;
-use App\Enums\EstadoPeriodo;
 use App\Enums\TipoDetalle;
-use App\Enums\TipoIngreso;
-use App\Enums\TipoPago;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;

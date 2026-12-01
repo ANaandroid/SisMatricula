@@ -16,9 +16,7 @@ use Symfony\Component\HttpFoundation\Response;
 /** RF-14 y RF-15: reportes consolidados con exportación a PDF. */
 class ReporteController extends Controller
 {
-    public function __construct(private ReporteService $reportes)
-    {
-    }
+    public function __construct(private ReporteService $reportes) {}
 
     public function matriculas(Request $request): Response
     {

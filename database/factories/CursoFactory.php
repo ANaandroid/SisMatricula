@@ -2,10 +2,11 @@
 
 namespace Database\Factories;
 
+use App\Models\Curso;
 use App\Models\Programa;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
-/** @extends Factory<\App\Models\Curso> */
+/** @extends Factory<Curso> */
 class CursoFactory extends Factory
 {
     public function definition(): array

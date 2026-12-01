@@ -13,9 +13,7 @@ use Illuminate\Support\Facades\DB;
 
 class NotaService
 {
-    public function __construct(private AuditoriaService $auditoria)
-    {
-    }
+    public function __construct(private AuditoriaService $auditoria) {}
 
     /** RB-13: aprobado si la nota es mayor o igual a 13. */
     public static function estadoPara(float $nota): EstadoNota

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\EstadoPeriodo;
 use App\Enums\Rol;
+use App\Models\Estudiante;
 use App\Models\Periodo;
 use App\Models\Programa;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -69,7 +70,7 @@ class MantenimientoTest extends TestCase
     public function test_reportes_con_todos_los_periodos(): void
     {
         $esc = $this->escenario();
-        $est = \App\Models\Estudiante::factory()->create(['programa_id' => $esc['programa']->id]);
+        $est = Estudiante::factory()->create(['programa_id' => $esc['programa']->id]);
         foreach ([[$esc['anterior'], 'OP-A', 200], [$esc['actual'], 'OP-B', 100]] as [$periodo, $op, $monto]) {
             $m = $est->matriculas()->create(['periodo_id' => $periodo->id, 'ciclo' => 1, 'estado' => 'confirmada', 'fecha_matricula' => now()]);
             $m->pagos()->create(['estudiante_id' => $est->id, 'periodo_id' => $periodo->id, 'tipo' => 'matricula', 'monto' => $monto, 'fecha_pago' => now(), 'n_operacion' => $op, 'comprobante' => 'x.pdf', 'estado' => 'confirmado']);
@@ -93,7 +94,7 @@ class MantenimientoTest extends TestCase
         $esc = $this->escenario();
         $admin = $this->usuario(Rol::ADMIN);
         $this->actingAs($admin)->delete("/periodos/{$esc['actual']->id}")->assertSessionHas('error');
-        $est = \App\Models\Estudiante::factory()->create(['programa_id' => $esc['programa']->id]);
+        $est = Estudiante::factory()->create(['programa_id' => $esc['programa']->id]);
         $est->matriculas()->create(['periodo_id' => $esc['anterior']->id, 'ciclo' => 1, 'estado' => 'confirmada', 'fecha_matricula' => now()]);
         $this->delete("/periodos/{$esc['anterior']->id}")->assertSessionHas('error');
         $this->assertDatabaseCount('periodos', 2);
@@ -111,7 +112,7 @@ class MantenimientoTest extends TestCase
     public function test_exporta_matriculados_a_csv_para_excel(): void
     {
         $esc = $this->escenario();
-        $est = \App\Models\Estudiante::factory()->create(['programa_id' => $esc['programa']->id, 'dni' => '01234567', 'apellidos' => '=HYPERLINK("x")', 'nombres' => 'Ñusta']);
+        $est = Estudiante::factory()->create(['programa_id' => $esc['programa']->id, 'dni' => '01234567', 'apellidos' => '=HYPERLINK("x")', 'nombres' => 'Ñusta']);
         foreach ([$esc['anterior'], $esc['actual']] as $periodo) {
             $m = $est->matriculas()->create(['periodo_id' => $periodo->id, 'ciclo' => 1, 'estado' => 'confirmada', 'fecha_matricula' => now()]);
             foreach ($esc['programa']->cursosDelCiclo(1) as $curso) {

@@ -9,7 +9,6 @@ use App\Models\Periodo;
 use App\Models\Programa;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -53,7 +52,7 @@ class CorreosTest extends TestCase
         $m->update(['estado' => 'pagada']);
         $secretaria = User::factory()->rol(Rol::SECRETARIA)->create();
 
-        $this->actingAs($secretaria)->patch("/matriculas/{$m->id}/observar", ["motivo" => "DNI ilegible"])->assertSessionHas("success");
+        $this->actingAs($secretaria)->patch("/matriculas/{$m->id}/observar", ['motivo' => 'DNI ilegible'])->assertSessionHas('success');
         Mail::assertSent(AvisoEstudiante::class, fn ($mail) => $mail->asunto === 'Matrícula observada');
 
         $m->refresh()->update(['estado' => 'pagada']);

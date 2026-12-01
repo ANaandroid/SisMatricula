@@ -20,7 +20,7 @@ class PeriodoController extends Controller
 
     public function create(): View
     {
-        return view('periodos.form', ['periodo' => new Periodo()]);
+        return view('periodos.form', ['periodo' => new Periodo]);
     }
 
     public function store(PeriodoRequest $request): RedirectResponse
@@ -44,7 +44,7 @@ class PeriodoController extends Controller
 
     public function destroy(Periodo $periodo): RedirectResponse
     {
-        if ($periodo->estado === \App\Enums\EstadoPeriodo::ACTIVO) {
+        if ($periodo->estado === EstadoPeriodo::ACTIVO) {
             return back()->with('error', 'No se puede eliminar el período activo. Ciérrelo o active otro primero.');
         }
         if ($periodo->matriculas()->exists()) {

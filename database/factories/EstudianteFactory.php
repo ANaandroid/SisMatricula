@@ -4,11 +4,12 @@ namespace Database\Factories;
 
 use App\Enums\EstadoEstudiante;
 use App\Enums\TipoIngreso;
+use App\Models\Estudiante;
 use App\Models\Programa;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
-/** @extends Factory<\App\Models\Estudiante> */
+/** @extends Factory<Estudiante> */
 class EstudianteFactory extends Factory
 {
     public function definition(): array

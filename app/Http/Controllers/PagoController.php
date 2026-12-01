@@ -17,9 +17,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 /** CU-10 / RF-11: el estudiante registra su pago con voucher. */
 class PagoController extends Controller
 {
-    public function __construct(private PagoService $servicio)
-    {
-    }
+    public function __construct(private PagoService $servicio) {}
 
     public function index(Request $request): View
     {

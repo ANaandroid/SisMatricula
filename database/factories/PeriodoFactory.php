@@ -3,9 +3,10 @@
 namespace Database\Factories;
 
 use App\Enums\EstadoPeriodo;
+use App\Models\Periodo;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
-/** @extends Factory<\App\Models\Periodo> */
+/** @extends Factory<Periodo> */
 class PeriodoFactory extends Factory
 {
     public function definition(): array

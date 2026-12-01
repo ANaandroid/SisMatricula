@@ -14,9 +14,7 @@ use Illuminate\View\View;
 /** CU-11 / RF-12: Tesorería confirma o rechaza los pagos. */
 class TesoreriaPagoController extends Controller
 {
-    public function __construct(private PagoService $servicio)
-    {
-    }
+    public function __construct(private PagoService $servicio) {}
 
     public function index(Request $request): View
     {

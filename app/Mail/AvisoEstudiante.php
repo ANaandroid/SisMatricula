@@ -21,8 +21,7 @@ class AvisoEstudiante extends Mailable
         public ?string $url = null,
         public ?string $boton = null,
         public ?string $nota = null,
-    ) {
-    }
+    ) {}
 
     public function envelope(): Envelope
     {

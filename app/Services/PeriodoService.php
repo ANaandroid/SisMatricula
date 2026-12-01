@@ -8,9 +8,7 @@ use Illuminate\Support\Facades\DB;
 
 class PeriodoService
 {
-    public function __construct(private AuditoriaService $auditoria)
-    {
-    }
+    public function __construct(private AuditoriaService $auditoria) {}
 
     /** RB-14: solo un período puede estar activo a la vez. */
     public function activar(Periodo $periodo): void

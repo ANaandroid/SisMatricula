@@ -25,9 +25,7 @@ class MatriculasCsv
         'N.° de cursos', 'Créditos', 'Cursos de repitencia', 'Fecha de matrícula', 'Monto pagado (S/)',
     ];
 
-    public function __construct(private Builder $consulta)
-    {
-    }
+    public function __construct(private Builder $consulta) {}
 
     public function descargar(string $nombreArchivo): StreamedResponse
     {

@@ -10,7 +10,6 @@ use App\Enums\Rol;
 use App\Enums\TipoDetalle;
 use App\Enums\TipoIngreso;
 use App\Enums\TipoPago;
-use App\Models\Curso;
 use App\Models\Estudiante;
 use App\Models\Matricula;
 use App\Models\Pago;

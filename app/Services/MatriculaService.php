@@ -29,8 +29,7 @@ class MatriculaService
         private FichaNotasService $fichas,
         private AuditoriaService $auditoria,
         private NotificacionService $notificaciones,
-    ) {
-    }
+    ) {}
 
     /**
      * Paso 1 del CU-07: verifica período (RB-01), condición del estudiante (RB-11),

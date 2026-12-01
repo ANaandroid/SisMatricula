@@ -20,8 +20,7 @@ class PagoService
         private MatriculaService $matriculas,
         private AuditoriaService $auditoria,
         private NotificacionService $notificaciones,
-    ) {
-    }
+    ) {}
 
     /**
      * Conceptos que aún no tienen un pago pendiente o confirmado.

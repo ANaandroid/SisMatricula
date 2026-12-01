@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Exceptions\ReglaNegocioException;
 use App\Enums\TipoDetalle;
+use App\Exceptions\ReglaNegocioException;
 use App\Http\Requests\AgregarRepitenciaRequest;
 use App\Http\Requests\StoreMatriculaRequest;
 use App\Models\FichaNota;
@@ -19,9 +19,7 @@ use Illuminate\View\View;
 /** CU-07: matrícula virtual del estudiante (RF-08, RF-09, RF-10, RF-13, RF-18, RF-19). */
 class MatriculaController extends Controller
 {
-    public function __construct(private MatriculaService $servicio)
-    {
-    }
+    public function __construct(private MatriculaService $servicio) {}
 
     public function index(Request $request): View
     {

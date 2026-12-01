@@ -15,9 +15,7 @@ use Illuminate\View\View;
 /** CU-12 / RF-17: Secretaría Académica confirma, observa o anula matrículas. */
 class SecretariaMatriculaController extends Controller
 {
-    public function __construct(private MatriculaService $servicio)
-    {
-    }
+    public function __construct(private MatriculaService $servicio) {}
 
     public function index(Request $request): View
     {

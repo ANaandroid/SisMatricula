@@ -8,6 +8,7 @@ use App\Enums\Rol;
 use App\Models\Estudiante;
 use App\Models\FichaNota;
 use App\Models\Matricula;
+use App\Services\MatriculaService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -43,7 +44,7 @@ class MatriculaFlujoTest extends TestCase
         // 3. Registrar pago con voucher (RF-11): ficha S/ 1.00 + matrícula S/ 100.00
         //    + repitencia según créditos (3 créditos × S/ 10.00 = S/ 30.00)
         config(['matriculas.montos.repitencia_por_credito' => 10.0]);
-        $this->post("/pagos", ['matricula_id' => $matricula->id, 
+        $this->post('/pagos', ['matricula_id' => $matricula->id,
             'n_operacion' => 'OP-778899',
             'comprobante' => UploadedFile::fake()->create('voucher.pdf', 120, 'application/pdf'),
         ])->assertRedirect();
@@ -76,7 +77,7 @@ class MatriculaFlujoTest extends TestCase
         $this->actingAs($est->user)->get('/matriculas/create')->assertOk()->assertSee('no requiere ficha de notas');
         $this->post('/matriculas')->assertRedirect();
         $matricula = $est->matriculas()->firstOrFail();
-        $this->post("/pagos", ['matricula_id' => $matricula->id, 'n_operacion' => 'OP-1', 'comprobante' => UploadedFile::fake()->create('v.png', 80, 'image/jpeg')]);
+        $this->post('/pagos', ['matricula_id' => $matricula->id, 'n_operacion' => 'OP-1', 'comprobante' => UploadedFile::fake()->create('v.png', 80, 'image/jpeg')]);
 
         $this->assertSame(0, FichaNota::count());
         $this->assertSame(['matricula'], $matricula->pagos()->pluck('tipo')->map->value->all());
@@ -129,13 +130,13 @@ class MatriculaFlujoTest extends TestCase
         $est = Estudiante::factory()->create(['programa_id' => $esc['programa']->id]);
         $this->actingAs($est->user)->post('/matriculas');
         $m = $est->matriculas()->firstOrFail();
-        $this->post("/pagos", ['matricula_id' => $m->id, 'n_operacion' => 'OP-1', 'comprobante' => UploadedFile::fake()->create('v.jpg', 80, 'image/jpeg')]);
+        $this->post('/pagos', ['matricula_id' => $m->id, 'n_operacion' => 'OP-1', 'comprobante' => UploadedFile::fake()->create('v.jpg', 80, 'image/jpeg')]);
         $pago = $m->pagos()->firstOrFail();
 
         $this->actingAs($this->usuario(Rol::TESORERIA))->patch("/pagos/{$pago->id}/rechazar", ['motivo' => 'Voucher ilegible'])->assertSessionHas('success');
         $this->assertSame(EstadoPago::RECHAZADO, $pago->refresh()->estado);
 
-        $this->actingAs($est->user)->post("/pagos", ['matricula_id' => $m->id, 'n_operacion' => 'OP-2', 'comprobante' => UploadedFile::fake()->create('v2.jpg', 80, 'image/jpeg')])->assertSessionHas('success');
+        $this->actingAs($est->user)->post('/pagos', ['matricula_id' => $m->id, 'n_operacion' => 'OP-2', 'comprobante' => UploadedFile::fake()->create('v2.jpg', 80, 'image/jpeg')])->assertSessionHas('success');
         $this->assertSame(2, $m->pagos()->count());
     }
 
@@ -209,7 +210,7 @@ class MatriculaFlujoTest extends TestCase
         $esc = $this->escenario();
         $est = Estudiante::factory()->create(['programa_id' => $esc['programa']->id]);
         $m = $est->matriculas()->create(['periodo_id' => $esc['actual']->id, 'ciclo' => 1, 'estado' => 'confirmada', 'fecha_matricula' => now()]);
-        $codigo = \App\Services\MatriculaService::codigoVerificacion($m);
+        $codigo = MatriculaService::codigoVerificacion($m);
 
         $this->get("/verificar/{$codigo}")->assertOk()->assertSee('Ficha auténtica')->assertSee($est->apellidos)->assertDontSee($est->dni);
         $falso = substr($codigo, 0, -1).(str_ends_with($codigo, 'A') ? 'B' : 'A');
@@ -227,7 +228,7 @@ class MatriculaFlujoTest extends TestCase
         $otro = Estudiante::factory()->create(['programa_id' => $esc['programa']->id]);
         $this->actingAs($duenio->user)->post('/matriculas');
         $m = $duenio->matriculas()->firstOrFail();
-        $this->post("/pagos", ['matricula_id' => $m->id, 'n_operacion' => 'OP-1', 'comprobante' => UploadedFile::fake()->create('v.jpg', 80, 'image/jpeg')]);
+        $this->post('/pagos', ['matricula_id' => $m->id, 'n_operacion' => 'OP-1', 'comprobante' => UploadedFile::fake()->create('v.jpg', 80, 'image/jpeg')]);
         $pago = $m->pagos()->firstOrFail();
 
         $this->actingAs($otro->user)->get("/pagos/{$pago->id}/comprobante")->assertForbidden();

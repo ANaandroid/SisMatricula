@@ -6,7 +6,6 @@ use App\Enums\EstadoMatricula;
 use App\Enums\EstadoPago;
 use App\Enums\Rol;
 use App\Models\Estudiante;
-use App\Models\Matricula;
 use App\Models\Pago;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
