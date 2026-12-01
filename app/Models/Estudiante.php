@@ -75,11 +75,14 @@ class Estudiante extends Model
      */
     public function cursosDesaprobados(): Collection
     {
-        $aprobados = $this->notas()->where('estado', EstadoNota::APROBADO->value)->pluck('curso_id');
+        // Una sola consulta con subconsultas (antes eran tres idas a la base de datos).
+        $notas = fn (EstadoNota $estado) => Nota::select('curso_id')
+            ->where('estudiante_id', $this->id)
+            ->where('estado', $estado->value);
 
         return Curso::query()
-            ->whereIn('id', $this->notas()->where('estado', EstadoNota::DESAPROBADO->value)->pluck('curso_id'))
-            ->whereNotIn('id', $aprobados)
+            ->whereIn('id', $notas(EstadoNota::DESAPROBADO))
+            ->whereNotIn('id', $notas(EstadoNota::APROBADO))
             ->orderBy('ciclo')->orderBy('nombre')
             ->get();
     }

@@ -14,7 +14,7 @@ class StoreMatriculaRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'cursos_repitencia' => ['nullable', 'array'],
+            'cursos_repitencia' => ['nullable', 'array', 'max:10'],
             'cursos_repitencia.*' => ['integer', 'exists:cursos,id'],
         ];
     }

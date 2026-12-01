@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\TipoDetalle;
 use App\Exceptions\ReglaNegocioException;
 use App\Http\Requests\StorePagoRequest;
 use App\Models\Matricula;
@@ -29,7 +30,7 @@ class PagoController extends Controller
 
     public function create(Matricula $matricula): View
     {
-        $this->authorize('view', $matricula);
+        $this->authorize('modificar', $matricula);
         $matricula->load(['periodo', 'pagos']);
 
         return view('pagos.create', [
@@ -37,14 +38,14 @@ class PagoController extends Controller
             'conceptos' => $this->servicio->porPagar($matricula),
             'ampliacion' => $this->servicio->enAmpliacion($matricula),
             'costoRepitencia' => config('matriculas.montos.repitencia_por_credito'),
-            'repitencias' => $matricula->detalles()->where('tipo', 'repitencia')->count(),
+            'repitencias' => $matricula->detalles()->where('tipo', TipoDetalle::REPITENCIA->value)->count(),
         ]);
     }
 
     public function store(StorePagoRequest $request): RedirectResponse
     {
         $matricula = Matricula::findOrFail($request->integer('matricula_id'));
-        $this->authorize('view', $matricula);
+        $this->authorize('modificar', $matricula);
         try {
             $this->servicio->registrar($matricula, $request->string('n_operacion'), $request->file('comprobante'));
         } catch (ReglaNegocioException $e) {

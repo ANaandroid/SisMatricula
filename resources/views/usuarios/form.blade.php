@@ -10,7 +10,7 @@
         <x-input name="email" label="Correo electrónico" type="email" :value="$usuario->email" required />
         <x-select name="role" label="Rol" :options="$roles" :value="$usuario->role?->value" required />
         <div class="col-md-6"></div>
-        <x-input name="password" label="Contraseña {{ $usuario->exists ? '(dejar en blanco para no cambiar)' : '' }}" type="password" minlength="8" />
+        <x-input name="password" label="Contraseña {{ $usuario->exists ? '(dejar en blanco para no cambiar)' : '' }}" type="password" minlength="8" ayuda="Mínimo 8 caracteres, con letras y números." />
         <x-input name="password_confirmation" label="Confirmar contraseña" type="password" minlength="8" />
         <x-check name="estado" label="Usuario activo" :checked="$usuario->estado ?? true" />
     </div>

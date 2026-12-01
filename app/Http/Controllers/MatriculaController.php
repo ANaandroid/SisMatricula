@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Exceptions\ReglaNegocioException;
+use App\Enums\TipoDetalle;
+use App\Http\Requests\AgregarRepitenciaRequest;
 use App\Http\Requests\StoreMatriculaRequest;
 use App\Models\FichaNota;
 use App\Models\Matricula;
@@ -86,7 +88,7 @@ class MatriculaController extends Controller
             'estudiante' => $matricula->estudiante,
             'montos' => config('matriculas.montos'),
             'matricula' => $matricula,
-            'elegidos' => $matricula->detalles()->where('tipo', 'repitencia')->pluck('curso_id')->all(),
+            'elegidos' => $matricula->detalles()->where('tipo', TipoDetalle::REPITENCIA->value)->pluck('curso_id')->all(),
         ]);
     }
 
@@ -136,10 +138,7 @@ class MatriculaController extends Controller
             'montos' => $this->servicio->montosRequeridos($matricula),
             'pendientes' => $pagos->conceptosPendientes($matricula),
             'puedeModificar' => $this->servicio->puedeModificar($matricula),
-            'puedeRetirar' => ($matricula->estado->value === 'pendiente'
-                && $matricula->pagos->contains(fn ($p) => $p->estado->value === 'pendiente')
-                && ! $matricula->pagos->contains(fn ($p) => $p->estado->value === 'confirmado'))
-                || ($pagos->enAmpliacion($matricula) && $matricula->pagos->contains(fn ($p) => $p->tipo->value === 'repitencia' && $p->estado->value === 'pendiente')),
+            'puedeRetirar' => $pagos->puedeCorregir($matricula),
             'ampliacion' => $pagos->enAmpliacion($matricula),
             'porPagarAmpliacion' => $pagos->conceptosAmpliacion($matricula),
             'puedeAgregar' => $this->servicio->cursosParaAgregar($matricula)->isNotEmpty(),
@@ -162,11 +161,8 @@ class MatriculaController extends Controller
         ]);
     }
 
-    public function agregarRepitencia(Request $request, Matricula $matricula): RedirectResponse
+    public function agregarRepitencia(AgregarRepitenciaRequest $request, Matricula $matricula): RedirectResponse
     {
-        $this->authorize('modificar', $matricula);
-        $request->validate(['cursos_repitencia' => ['required', 'array', 'min:1'], 'cursos_repitencia.*' => ['integer']],
-            ['cursos_repitencia.required' => 'Elija al menos un curso de repitencia.']);
         try {
             $this->servicio->agregarRepitencia($matricula, $request->input('cursos_repitencia', []));
         } catch (ReglaNegocioException $e) {
@@ -203,9 +199,9 @@ class MatriculaController extends Controller
         return $pdf->download('ficha-matricula-'.$matricula->periodo->nombre.'-'.$matricula->estudiante->dni.'.pdf');
     }
 
-    public function fichaNotas(Request $request, FichaNota $ficha): Response
+    public function fichaNotas(FichaNota $ficha): Response
     {
-        abort_unless($request->user()->estudiante?->id === $ficha->estudiante_id || ! $request->user()->tieneRol('estudiante'), 403);
+        $this->authorize('view', $ficha);
         $ficha->load(['estudiante.programa', 'periodo']);
 
         return Pdf::loadView('pdf.ficha_notas', ['ficha' => $ficha])->stream('ficha-notas-'.$ficha->periodo->nombre.'.pdf');
@@ -213,7 +209,7 @@ class MatriculaController extends Controller
 
     public function subsanar(Matricula $matricula, PagoService $pagos): RedirectResponse
     {
-        $this->authorize('view', $matricula);
+        $this->authorize('modificar', $matricula);
         try {
             $this->servicio->subsanar($matricula, $pagos);
         } catch (ReglaNegocioException $e) {

@@ -12,6 +12,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Throwable;
 
 class PagoService
 {
@@ -72,48 +73,56 @@ class PagoService
     /** RF-11: el estudiante registra el voucher; se crea un pago «pendiente» por concepto. */
     public function registrar(Matricula $matricula, string $nOperacion, UploadedFile $archivo): array
     {
-        if ($matricula->estado !== EstadoMatricula::PENDIENTE && ! $this->enAmpliacion($matricula)) {
-            throw new ReglaNegocioException('Solo se registran pagos de matrículas pendientes o de cursos de repitencia agregados.');
-        }
-        $conceptos = $this->porPagar($matricula);
-        if ($conceptos === []) {
-            throw new ReglaNegocioException('No hay conceptos por pagar: sus pagos ya están en verificación o confirmados.');
-        }
-
         // RB-17: un mismo N.° de operación no se usa en dos vouchers (fraude con capturas repetidas).
         $nOperacion = self::normalizarOperacion($nOperacion);
         if ($nOperacion === '') {
             throw new ReglaNegocioException('Ingrese el N.° de operación del voucher.');
         }
-        $duplicado = Pago::where('n_operacion', $nOperacion)
-            ->whereIn('estado', [EstadoPago::PENDIENTE->value, EstadoPago::CONFIRMADO->value])
-            ->exists();
-        if ($duplicado) {
-            Log::warning('N.° de operación duplicado', ['matricula' => $matricula->id, 'operacion' => $nOperacion]);
-            throw new ReglaNegocioException('El N.° de operación '.$nOperacion.' ya fue registrado en otro pago. Verifique su voucher o acérquese a Tesorería (RB-17).');
-        }
 
         $ruta = $archivo->store('vouchers/'.$matricula->estudiante_id, 'local');
 
-        $pagos = DB::transaction(function () use ($matricula, $conceptos, $nOperacion, $ruta) {
-            $creados = [];
-            foreach ($conceptos as $tipo => $monto) {
-                $creados[] = $pago = Pago::create([
-                    'estudiante_id' => $matricula->estudiante_id,
-                    'periodo_id' => $matricula->periodo_id,
-                    'matricula_id' => $matricula->id,
-                    'tipo' => $tipo,
-                    'monto' => $monto,
-                    'fecha_pago' => now(),
-                    'n_operacion' => $nOperacion,
-                    'comprobante' => $ruta,
-                    'estado' => EstadoPago::PENDIENTE,
-                ]);
-                $this->auditoria->registrar('registrar_pago', $pago, TipoPago::from($tipo)->label().' S/ '.number_format($monto, 2));
-            }
+        try {
+            // Las reglas se verifican con la matrícula bloqueada: un doble clic o dos pestañas
+            // no pueden registrar el mismo concepto dos veces.
+            $pagos = DB::transaction(function () use ($matricula, $nOperacion, $ruta) {
+                $this->bloquearMatricula($matricula);
+                if ($matricula->estado !== EstadoMatricula::PENDIENTE && ! $this->enAmpliacion($matricula)) {
+                    throw new ReglaNegocioException('Solo se registran pagos de matrículas pendientes o de cursos de repitencia agregados.');
+                }
+                $conceptos = $this->porPagar($matricula);
+                if ($conceptos === []) {
+                    throw new ReglaNegocioException('No hay conceptos por pagar: sus pagos ya están en verificación o confirmados.');
+                }
+                $duplicado = Pago::where('n_operacion', $nOperacion)
+                    ->whereIn('estado', [EstadoPago::PENDIENTE->value, EstadoPago::CONFIRMADO->value])
+                    ->exists();
+                if ($duplicado) {
+                    Log::warning('N.° de operación duplicado', ['matricula' => $matricula->id, 'operacion' => $nOperacion]);
+                    throw new ReglaNegocioException('El N.° de operación '.$nOperacion.' ya fue registrado en otro pago. Verifique su voucher o acérquese a Tesorería (RB-17).');
+                }
 
-            return $creados;
-        });
+                $creados = [];
+                foreach ($conceptos as $tipo => $monto) {
+                    $creados[] = $pago = Pago::create([
+                        'estudiante_id' => $matricula->estudiante_id,
+                        'periodo_id' => $matricula->periodo_id,
+                        'matricula_id' => $matricula->id,
+                        'tipo' => $tipo,
+                        'monto' => $monto,
+                        'fecha_pago' => now(),
+                        'n_operacion' => $nOperacion,
+                        'comprobante' => $ruta,
+                        'estado' => EstadoPago::PENDIENTE,
+                    ]);
+                    $this->auditoria->registrar('registrar_pago', $pago, TipoPago::from($tipo)->label().' S/ '.number_format($monto, 2));
+                }
+
+                return $creados;
+            });
+        } catch (Throwable $e) {
+            Storage::disk('local')->delete($ruta); // sin pago registrado no queda un voucher huérfano
+            throw $e;
+        }
 
         Log::info('Pago registrado para verificación de Tesorería', ['matricula' => $matricula->id, 'operacion' => $nOperacion]);
 
@@ -132,27 +141,31 @@ class PagoService
      */
     public function retirar(Matricula $matricula): int
     {
-        if ($this->enAmpliacion($matricula)) {
-            // RB-18: solo el pago de la repitencia agregada (los de la matrícula ya están confirmados).
-            $pendientes = $matricula->pagos()->where('tipo', TipoPago::REPITENCIA->value)->where('estado', EstadoPago::PENDIENTE->value)->get();
-        } else {
-            if ($matricula->estado !== EstadoMatricula::PENDIENTE) {
-                throw new ReglaNegocioException('Solo se corrige el comprobante de una matrícula pendiente (RB-16).');
+        // Con la matrícula bloqueada, Tesorería no puede confirmar el voucher mientras se quita.
+        $pendientes = DB::transaction(function () use ($matricula) {
+            $this->bloquearMatricula($matricula);
+            if ($this->enAmpliacion($matricula)) {
+                // RB-18: solo el pago de la repitencia agregada (los de la matrícula ya están confirmados).
+                $pendientes = $matricula->pagos()->where('tipo', TipoPago::REPITENCIA->value)->where('estado', EstadoPago::PENDIENTE->value)->get();
+            } else {
+                if ($matricula->estado !== EstadoMatricula::PENDIENTE) {
+                    throw new ReglaNegocioException('Solo se corrige el comprobante de una matrícula pendiente (RB-16).');
+                }
+                if ($matricula->pagos()->where('estado', EstadoPago::CONFIRMADO->value)->exists()) {
+                    throw new ReglaNegocioException('Tesorería ya confirmó un pago de esta matrícula: ya no puede corregir el comprobante. Acérquese a Tesorería (RB-16).');
+                }
+                $pendientes = $matricula->pagos()->where('estado', EstadoPago::PENDIENTE->value)->get();
             }
-            if ($matricula->pagos()->where('estado', EstadoPago::CONFIRMADO->value)->exists()) {
-                throw new ReglaNegocioException('Tesorería ya confirmó un pago de esta matrícula: ya no puede corregir el comprobante. Acérquese a Tesorería (RB-16).');
+            if ($pendientes->isEmpty()) {
+                throw new ReglaNegocioException('No tiene comprobantes en verificación por corregir.');
             }
-            $pendientes = $matricula->pagos()->where('estado', EstadoPago::PENDIENTE->value)->get();
-        }
-        if ($pendientes->isEmpty()) {
-            throw new ReglaNegocioException('No tiene comprobantes en verificación por corregir.');
-        }
 
-        DB::transaction(function () use ($pendientes) {
             foreach ($pendientes as $pago) {
                 $this->auditoria->registrar('retirar_pago', $pago, $pago->tipo->label().' S/ '.number_format((float) $pago->monto, 2).' · Op. '.$pago->n_operacion);
                 $pago->delete();
             }
+
+            return $pendientes;
         });
 
         // El voucher se borra solo si ningún otro pago lo usa (p. ej. uno rechazado).
@@ -165,13 +178,30 @@ class PagoService
         return $pendientes->count();
     }
 
+    /** RB-16: el estudiante puede «Corregir comprobante» si tiene un voucher que Tesorería aún no revisó. */
+    public function puedeCorregir(Matricula $matricula): bool
+    {
+        $pagos = $matricula->relationLoaded('pagos') ? $matricula->pagos : $matricula->pagos()->get();
+        $pendiente = fn (Pago $p) => $p->estado === EstadoPago::PENDIENTE;
+
+        if ($this->enAmpliacion($matricula)) {
+            return $pagos->contains(fn (Pago $p) => $pendiente($p) && $p->tipo === TipoPago::REPITENCIA);
+        }
+
+        return $matricula->estado === EstadoMatricula::PENDIENTE
+            && $pagos->contains($pendiente)
+            && ! $pagos->contains(fn (Pago $p) => $p->estado === EstadoPago::CONFIRMADO);
+    }
+
     /** RF-12, RB-05, RB-10: Tesorería confirma; si todo está pagado la matrícula pasa a «pagada». */
     public function confirmar(Pago $pago): void
     {
-        $this->asegurarPendiente($pago);
-        $ampliacion = $this->esPagoDeAmpliacion($pago);
+        // Matrícula y pago bloqueados: dos usuarios de Tesorería (o un doble clic) no confirman dos veces,
+        // y al confirmar dos conceptos a la vez la matrícula igual pasa a «pagada».
+        $ampliacion = DB::transaction(function () use ($pago) {
+            $this->bloquearPendiente($pago);
+            $ampliacion = $this->esPagoDeAmpliacion($pago);
 
-        DB::transaction(function () use ($pago, $ampliacion) {
             $pago->update(['estado' => EstadoPago::CONFIRMADO, 'motivo_rechazo' => null]);
             $this->auditoria->registrar('confirmar_pago', $pago);
             if ($ampliacion) {
@@ -179,6 +209,8 @@ class PagoService
             } elseif ($pago->matricula) {
                 $this->evaluarMatricula($pago->matricula);
             }
+
+            return $ampliacion;
         });
 
         $this->avisarSiTerminoRevision($pago, $ampliacion);
@@ -186,10 +218,12 @@ class PagoService
 
     public function rechazar(Pago $pago, string $motivo): void
     {
-        $this->asegurarPendiente($pago);
+        DB::transaction(function () use ($pago, $motivo) {
+            $this->bloquearPendiente($pago);
+            $pago->update(['estado' => EstadoPago::RECHAZADO, 'motivo_rechazo' => $motivo]);
+            $this->auditoria->registrar('rechazar_pago', $pago, $motivo);
+        });
 
-        $pago->update(['estado' => EstadoPago::RECHAZADO, 'motivo_rechazo' => $motivo]);
-        $this->auditoria->registrar('rechazar_pago', $pago, $motivo);
         $this->avisarSiTerminoRevision($pago);
     }
 
@@ -214,8 +248,27 @@ class PagoService
         return $pago->tipo === TipoPago::REPITENCIA && $pago->matricula && $pago->matricula->detallesPorPagar()->exists();
     }
 
-    private function asegurarPendiente(Pago $pago): void
+    /** Bloquea la fila de la matrícula hasta el fin de la transacción y recarga su estado. */
+    private function bloquearMatricula(Matricula $matricula): void
     {
+        $actual = Matricula::whereKey($matricula->getKey())->lockForUpdate()->first();
+        if (! $actual) {
+            throw new ReglaNegocioException('La matrícula ya no existe.');
+        }
+        $matricula->setRawAttributes($actual->getAttributes(), true);
+    }
+
+    /** Bloquea matrícula y pago (siempre en ese orden) y exige que el pago siga pendiente. */
+    private function bloquearPendiente(Pago $pago): void
+    {
+        if ($pago->matricula_id) {
+            $this->bloquearMatricula($pago->matricula);
+        }
+        $actual = Pago::whereKey($pago->getKey())->lockForUpdate()->first();
+        if (! $actual) {
+            throw new ReglaNegocioException('El estudiante quitó este comprobante para corregirlo.');
+        }
+        $pago->setRawAttributes($actual->getAttributes(), true);
         if ($pago->estado !== EstadoPago::PENDIENTE) {
             throw new ReglaNegocioException('El pago ya fue procesado.');
         }

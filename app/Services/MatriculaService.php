@@ -15,6 +15,12 @@ use App\Models\Matricula;
 use App\Models\Periodo;
 use App\Models\User;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Barryvdh\DomPDF\PDF as DomPdf;
+use chillerlan\QRCode\Output\QROutputInterface;
+use chillerlan\QRCode\QRCode;
+use chillerlan\QRCode\QROptions;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class MatriculaService
@@ -30,7 +36,7 @@ class MatriculaService
      * Paso 1 del CU-07: verifica período (RB-01), condición del estudiante (RB-11),
      * genera la ficha de notas si es regular (RB-04) y asigna los cursos del ciclo (RB-02).
      *
-     * @return array{periodo: Periodo, existente: ?Matricula, esIngresante: bool, ficha: ?FichaNota, cursos: \Illuminate\Support\Collection, desaprobados: \Illuminate\Support\Collection}
+     * @return array{periodo: Periodo, existente: ?Matricula, esIngresante: bool, ficha: ?FichaNota, cursos: Collection, desaprobados: Collection}
      */
     public function prepararMatricula(Estudiante $estudiante): array
     {
@@ -84,32 +90,40 @@ class MatriculaService
 
         $cursosRepitencia = $this->validarRepitencia($datos, $cursosRepitencia);
 
-        return DB::transaction(function () use ($estudiante, $datos, $cursosRepitencia) {
-            $matricula = Matricula::create([
-                'estudiante_id' => $estudiante->id,
-                'periodo_id' => $datos['periodo']->id,
-                'ciclo' => $estudiante->ciclo_actual,
-                'estado' => EstadoMatricula::PENDIENTE,
-                'fecha_matricula' => now(),
-            ]);
+        try {
+            return DB::transaction(fn () => $this->crearMatricula($estudiante, $datos, $cursosRepitencia));
+        } catch (UniqueConstraintViolationException) {
+            // Doble envío del formulario: el índice único (estudiante, período) detuvo la segunda matrícula.
+            throw new ReglaNegocioException('Ya existe una matrícula registrada en el período '.$datos['periodo']->nombre.'.');
+        }
+    }
 
-            foreach ($datos['cursos'] as $curso) {
-                $matricula->detalles()->create(['curso_id' => $curso->id, 'tipo' => TipoDetalle::REGULAR]);
-            }
-            foreach ($cursosRepitencia as $cursoId) {
-                $matricula->detalles()->create(['curso_id' => $cursoId, 'tipo' => TipoDetalle::REPITENCIA]);
-            }
+    private function crearMatricula(Estudiante $estudiante, array $datos, Collection $cursosRepitencia): Matricula
+    {
+        $matricula = Matricula::create([
+            'estudiante_id' => $estudiante->id,
+            'periodo_id' => $datos['periodo']->id,
+            'ciclo' => $estudiante->ciclo_actual,
+            'estado' => EstadoMatricula::PENDIENTE,
+            'fecha_matricula' => now(),
+        ]);
 
-            $this->auditoria->registrar('registrar_matricula', $matricula, 'Ciclo '.$matricula->ciclo.', '.$cursosRepitencia->count().' curso(s) de repitencia');
+        foreach ($datos['cursos'] as $curso) {
+            $matricula->detalles()->create(['curso_id' => $curso->id, 'tipo' => TipoDetalle::REGULAR]);
+        }
+        foreach ($cursosRepitencia as $cursoId) {
+            $matricula->detalles()->create(['curso_id' => $cursoId, 'tipo' => TipoDetalle::REPITENCIA]);
+        }
 
-            return $matricula;
-        });
+        $this->auditoria->registrar('registrar_matricula', $matricula, 'Ciclo '.$matricula->ciclo.', '.$cursosRepitencia->count().' curso(s) de repitencia');
+
+        return $matricula;
     }
 
     /**
      * Resumen previo a confirmar (pantalla «Revisar matrícula»): no guarda nada.
      *
-     * @return array{datos: array, repitencia: \Illuminate\Support\Collection, montos: array<string, float>}
+     * @return array{datos: array, repitencia: Collection, montos: array<string, float>}
      */
     public function resumen(Estudiante $estudiante, array $cursosRepitencia = []): array
     {
@@ -170,7 +184,7 @@ class MatriculaService
     }
 
     /** RF-10: solo se eligen como repitencia cursos desaprobados del estudiante. */
-    private function validarRepitencia(array $datos, array $cursosRepitencia): \Illuminate\Support\Collection
+    private function validarRepitencia(array $datos, array $cursosRepitencia): Collection
     {
         $permitidos = $datos['desaprobados']->pluck('id')->map(fn ($id) => (int) $id);
         $ids = collect($cursosRepitencia)->map(fn ($id) => (int) $id)->unique()->values();
@@ -217,7 +231,7 @@ class MatriculaService
      * RB-18: cursos desaprobados que el estudiante aún puede agregar a una matrícula ya pagada.
      * Vacío si la matrícula no admite ampliación (estado, fechas o una ampliación en curso).
      */
-    public function cursosParaAgregar(Matricula $matricula): \Illuminate\Support\Collection
+    public function cursosParaAgregar(Matricula $matricula): Collection
     {
         if (! in_array($matricula->estado, [EstadoMatricula::PAGADA, EstadoMatricula::CONFIRMADA], true)
             || $matricula->detallesPorPagar()->exists()) {
@@ -318,10 +332,8 @@ class MatriculaService
     /** RB-05 / RF-17: solo se confirma una matrícula pagada. */
     public function confirmar(Matricula $matricula): void
     {
-        if ($matricula->estado !== EstadoMatricula::PAGADA) {
-            throw new ReglaNegocioException('Solo se puede confirmar una matrícula cuyo pago esté confirmado (RB-05).');
-        }
-        $matricula->update(['estado' => EstadoMatricula::CONFIRMADA]);
+        $this->transicionar($matricula, [EstadoMatricula::PAGADA], EstadoMatricula::CONFIRMADA,
+            'Solo se puede confirmar una matrícula cuyo pago esté confirmado (RB-05).');
         $this->auditoria->registrar('confirmar_matricula', $matricula);
         $this->notificaciones->avisar($matricula->estudiante, 'Matrícula confirmada', [
             'Secretaría Académica confirmó su matrícula del período '.$matricula->periodo->nombre.' (ciclo '.$matricula->ciclo.').',
@@ -331,10 +343,8 @@ class MatriculaService
 
     public function observar(Matricula $matricula, string $motivo): void
     {
-        if ($matricula->estado !== EstadoMatricula::PAGADA) {
-            throw new ReglaNegocioException('Solo se puede observar una matrícula pagada.');
-        }
-        $matricula->update(['estado' => EstadoMatricula::OBSERVADA, 'observaciones' => $motivo]);
+        $this->transicionar($matricula, [EstadoMatricula::PAGADA], EstadoMatricula::OBSERVADA,
+            'Solo se puede observar una matrícula pagada.', ['observaciones' => $motivo]);
         $this->auditoria->registrar('observar_matricula', $matricula, $motivo);
         $this->notificaciones->avisar($matricula->estudiante, 'Matrícula observada', [
             'Secretaría Académica observó su matrícula del período '.$matricula->periodo->nombre.'.',
@@ -345,10 +355,8 @@ class MatriculaService
     /** RB-15: la matrícula observada vuelve a «pendiente» cuando el estudiante subsana. */
     public function subsanar(Matricula $matricula, PagoService $pagos): void
     {
-        if ($matricula->estado !== EstadoMatricula::OBSERVADA) {
-            throw new ReglaNegocioException('La matrícula no tiene observaciones por subsanar.');
-        }
-        $matricula->update(['estado' => EstadoMatricula::PENDIENTE]);
+        $this->transicionar($matricula, [EstadoMatricula::OBSERVADA], EstadoMatricula::PENDIENTE,
+            'La matrícula no tiene observaciones por subsanar.');
         $this->auditoria->registrar('subsanar_matricula', $matricula);
         $pagos->evaluarMatricula($matricula->refresh());
     }
@@ -362,12 +370,31 @@ class MatriculaService
         if ($matricula->estado === EstadoMatricula::CONFIRMADA && ! $usuario->tieneRol(Rol::ADMIN)) {
             throw new ReglaNegocioException('Una matrícula confirmada solo puede anularla el Administrador (RB-15).');
         }
-        $matricula->update(['estado' => EstadoMatricula::ANULADA, 'observaciones' => $motivo]);
+        $this->transicionar($matricula, [$matricula->estado], EstadoMatricula::ANULADA,
+            'La matrícula cambió de estado mientras se anulaba. Recargue la página.', ['observaciones' => $motivo]);
         $this->auditoria->registrar('anular_matricula', $matricula, $motivo);
         $this->notificaciones->avisar($matricula->estudiante, 'Matrícula anulada', [
             'Su matrícula del período '.$matricula->periodo->nombre.' fue anulada.',
             'Si cree que es un error, acérquese a Secretaría Académica.',
         ], null, null, 'Motivo: '.$motivo);
+    }
+
+    /**
+     * Cambia el estado solo si la matrícula sigue en uno de los estados de origen (UPDATE condicional):
+     * si dos personas actúan a la vez sobre la misma matrícula, solo una lo logra.
+     *
+     * @param  list<EstadoMatricula>  $desde
+     */
+    private function transicionar(Matricula $matricula, array $desde, EstadoMatricula $hacia, string $error, array $extra = []): void
+    {
+        $cambios = ['estado' => $hacia->value, 'updated_at' => now()] + $extra;
+        $filas = Matricula::whereKey($matricula->getKey())
+            ->whereIn('estado', array_map(fn (EstadoMatricula $e) => $e->value, $desde))
+            ->update($cambios);
+        if ($filas === 0) {
+            throw new ReglaNegocioException($error);
+        }
+        $matricula->refresh();
     }
 
     /** RF-23: código de verificación de la ficha (no se puede adivinar sin la APP_KEY). */
@@ -390,7 +417,7 @@ class MatriculaService
     }
 
     /** RF-13: ficha de matrícula en PDF, solo para matrículas confirmadas. */
-    public function generarFichaPdf(Matricula $matricula): \Barryvdh\DomPDF\PDF
+    public function generarFichaPdf(Matricula $matricula): DomPdf
     {
         if ($matricula->estado !== EstadoMatricula::CONFIRMADA) {
             throw new ReglaNegocioException('La ficha de matrícula solo se emite para matrículas confirmadas (RF-13).');
@@ -400,8 +427,8 @@ class MatriculaService
 
         $codigo = self::codigoVerificacion($matricula);
         $url = route('verificar', $codigo);
-        $qr = (new \chillerlan\QRCode\QRCode(new \chillerlan\QRCode\QROptions([
-            'outputType' => \chillerlan\QRCode\Output\QROutputInterface::MARKUP_SVG,
+        $qr = (new QRCode(new QROptions([
+            'outputType' => QROutputInterface::MARKUP_SVG,
             'outputBase64' => true,
             'svgAddXmlHeader' => true,
             'addQuietzone' => true,

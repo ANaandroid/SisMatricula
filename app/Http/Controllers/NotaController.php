@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\EstadoEstudiante;
 use App\Exceptions\ReglaNegocioException;
 use App\Http\Requests\NotaRequest;
 use App\Models\Curso;
@@ -27,7 +28,7 @@ class NotaController extends Controller
         }
 
         $mensaje = 'Nota registrada: '.$nota->estado->label().'.';
-        if ($estudiante->refresh()->estado->value === 'retirado') {
+        if ($estudiante->refresh()->estado === EstadoEstudiante::RETIRADO) {
             $mensaje .= ' El estudiante quedó RETIRADO por tener 5 cursos desaprobados pendientes (RB-11).';
         }
 

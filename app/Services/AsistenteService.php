@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\EstadoPago;
+use App\Enums\TipoPago;
 use App\Exceptions\ReglaNegocioException;
 use App\Models\Configuracion;
 use App\Models\Estudiante;
@@ -33,11 +34,11 @@ class AsistenteService
         }
 
         $claveLimite = 'asistente:'.$estudiante->id.':'.now()->format('Ymd');
-        $usadas = (int) Cache::get($claveLimite, 0);
-        if ($usadas >= $config['limite_diario']) {
+        // Contador atómico: varias pestañas a la vez no pueden pasarse del límite diario.
+        Cache::add($claveLimite, 0, now()->endOfDay());
+        if ((int) Cache::increment($claveLimite) > $config['limite_diario']) {
             throw new ReglaNegocioException('Alcanzó el límite de '.$config['limite_diario'].' preguntas por hoy. Vuelva mañana o consulte en Secretaría.');
         }
-        Cache::put($claveLimite, $usadas + 1, now()->endOfDay());
 
         $contents = [];
         foreach (array_slice($historial, -2 * self::MAX_TURNOS) as $turno) {
@@ -152,7 +153,7 @@ class AsistenteService
             .($matricula->observaciones ? ' Observación/motivo: '.$matricula->observaciones : '');
         $lineas[] = '- Cursos: '.$matricula->detalles->map(fn ($d) => $d->curso->nombre.' ('.$d->tipo->label().($d->pendiente_pago ? ', agregado y pendiente de pago' : '').')')->implode('; ');
         $montos = app(MatriculaService::class)->montosRequeridos($matricula);
-        $lineas[] = '- Montos de esta matrícula: '.collect($montos)->map(fn ($m, $t) => \App\Enums\TipoPago::from($t)->label().' S/ '.number_format($m, 2))->implode('; ').' · total S/ '.number_format(array_sum($montos), 2);
+        $lineas[] = '- Montos de esta matrícula: '.collect($montos)->map(fn ($m, $t) => TipoPago::from($t)->label().' S/ '.number_format($m, 2))->implode('; ').' · total S/ '.number_format(array_sum($montos), 2);
         $lineas[] = '- Pagos: '.($matricula->pagos->isEmpty() ? 'ninguno registrado' : $matricula->pagos->map(fn ($p) => $p->tipo->label().' S/ '.number_format((float) $p->monto, 2).' op. '.$p->n_operacion.' → '.$p->estado->value.($p->estado === EstadoPago::RECHAZADO && $p->motivo_rechazo ? ' (motivo: '.$p->motivo_rechazo.')' : ''))->implode('; '));
 
         return implode("\n", $lineas);

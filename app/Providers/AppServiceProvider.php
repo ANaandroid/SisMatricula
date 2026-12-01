@@ -4,11 +4,13 @@ namespace App\Providers;
 
 use App\Enums\Rol;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -19,6 +21,12 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Paginator::useBootstrapFive();
+
+        // RF-26: una sola política de contraseñas para altas, cambios y recuperación.
+        Password::defaults(fn () => Password::min(8)->letters()->numbers());
+
+        // En las pruebas automáticas falla cualquier consulta N+1 o atributo inexistente.
+        Model::shouldBeStrict($this->app->runningUnitTests());
 
         // IDs numéricos en las URLs: /matriculas/abc responde 404 y no 405.
         foreach (['matricula', 'pago', 'estudiante', 'periodo', 'ficha', 'programa', 'curso', 'usuario', 'user'] as $parametro) {

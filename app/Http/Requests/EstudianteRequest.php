@@ -4,8 +4,9 @@ namespace App\Http\Requests;
 
 use App\Enums\EstadoEstudiante;
 use App\Enums\TipoIngreso;
-use Illuminate\Validation\Rule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
 
 class EstudianteRequest extends FormRequest
 {
@@ -21,7 +22,7 @@ class EstudianteRequest extends FormRequest
             'apellidos' => ['required', 'string', 'max:100'],
             'dni' => ['required', 'digits:8', Rule::unique('estudiantes', 'dni')->ignore($this->route('estudiante'))],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($this->route('estudiante')?->user_id)],
-            'password' => [$this->isMethod('post') ? 'required' : 'nullable', 'string', 'min:8'],
+            'password' => [$this->isMethod('post') ? 'required' : 'nullable', 'string', Password::defaults()],
             'programa_id' => ['required', 'exists:programas,id'],
             'ciclo_actual' => ['required', 'integer', 'between:1,6'],
             'tipo_ingreso' => ['required', Rule::enum(TipoIngreso::class)],

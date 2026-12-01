@@ -28,11 +28,14 @@ class DashboardController extends Controller
             $datos['desaprobados'] = $estudiante?->cursosDesaprobados()->count() ?? 0;
         } else {
             $enPeriodo = fn ($q) => $periodo ? $q->where('periodo_id', $periodo->id) : $q;
+            // Una sola consulta agrupada para los tres indicadores de matrículas.
+            $porEstado = $enPeriodo(Matricula::query())->toBase()
+                ->selectRaw('estado, COUNT(*) as total')->groupBy('estado')->pluck('total', 'estado');
             $datos['totales'] = [
                 'estudiantes' => Estudiante::count(),
-                'matriculas' => $enPeriodo(Matricula::query())->count(),
-                'confirmadas' => $enPeriodo(Matricula::query())->where('estado', EstadoMatricula::CONFIRMADA->value)->count(),
-                'por_confirmar' => $enPeriodo(Matricula::query())->where('estado', EstadoMatricula::PAGADA->value)->count(),
+                'matriculas' => (int) $porEstado->sum(),
+                'confirmadas' => (int) ($porEstado[EstadoMatricula::CONFIRMADA->value] ?? 0),
+                'por_confirmar' => (int) ($porEstado[EstadoMatricula::PAGADA->value] ?? 0),
                 'pagos_pendientes' => Pago::where('estado', EstadoPago::PENDIENTE->value)->count(),
                 'ingresos' => (float) $enPeriodo(Pago::query())->where('estado', EstadoPago::CONFIRMADO->value)->sum('monto'),
             ];
