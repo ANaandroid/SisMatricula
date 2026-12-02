@@ -85,7 +85,7 @@ class PeriodoController extends Controller
             return redirect()->route('periodos.index')->with('error', 'El período '.$periodo->nombre.' ya está cerrado.');
         }
 
-        return view('periodos.cerrar', ['periodo' => $periodo] + $servicio->vistaPreviaCierre($periodo));
+        return view('periodos.cerrar', ['periodo' => $periodo, 'sinNotas' => $servicio->cursosSinNotas($periodo)] + $servicio->vistaPreviaCierre($periodo));
     }
 
     public function cerrar(Periodo $periodo, PeriodoService $servicio): RedirectResponse

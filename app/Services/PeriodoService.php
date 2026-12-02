@@ -6,6 +6,7 @@ use App\Enums\EstadoEstudiante;
 use App\Enums\EstadoMatricula;
 use App\Enums\EstadoPeriodo;
 use App\Exceptions\ReglaNegocioException;
+use App\Models\Curso;
 use App\Models\Matricula;
 use App\Models\Periodo;
 use Illuminate\Support\Collection;
@@ -54,6 +55,33 @@ class PeriodoService
         );
 
         return ['promover' => $promover->values(), 'egresar' => $egresar->values()];
+    }
+
+    /**
+     * RF-30: cursos del período con estudiantes matriculados (matrícula confirmada) que aún no tienen nota,
+     * p. ej. porque el docente no envió el acta desde el Sistema Académico. Solo es un aviso antes de cerrar.
+     *
+     * @return Collection<int, array{curso: Curso, total: int, faltan: int}>
+     */
+    public function cursosSinNotas(Periodo $periodo): Collection
+    {
+        $filas = DB::table('matricula_detalles as d')
+            ->join('matriculas as m', 'm.id', '=', 'd.matricula_id')
+            ->leftJoin('notas as n', fn ($j) => $j->on('n.estudiante_id', '=', 'm.estudiante_id')
+                ->on('n.curso_id', '=', 'd.curso_id')->where('n.periodo_id', '=', $periodo->id))
+            ->where('m.periodo_id', $periodo->id)
+            ->where('m.estado', EstadoMatricula::CONFIRMADA->value)
+            ->where('d.pendiente_pago', false)
+            ->groupBy('d.curso_id')
+            ->havingRaw('SUM(CASE WHEN n.id IS NULL THEN 1 ELSE 0 END) > 0')
+            ->selectRaw('d.curso_id, COUNT(*) as total, SUM(CASE WHEN n.id IS NULL THEN 1 ELSE 0 END) as faltan')
+            ->get();
+
+        $cursos = Curso::with('programa')->findMany($filas->pluck('curso_id'))->keyBy('id');
+
+        return $filas->map(fn ($f) => ['curso' => $cursos[$f->curso_id], 'total' => (int) $f->total, 'faltan' => (int) $f->faltan])
+            ->sortBy([fn ($a) => $a['curso']->programa->nombre, fn ($a) => $a['curso']->ciclo, fn ($a) => $a['curso']->nombre])
+            ->values();
     }
 
     /**

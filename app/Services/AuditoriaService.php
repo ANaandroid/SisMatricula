@@ -16,7 +16,8 @@ class AuditoriaService
     public function registrar(string $accion, Model|string $entidad, ?string $detalle = null, ?User $usuario = null): Auditoria
     {
         return Auditoria::create([
-            'user_id' => $usuario?->id ?? auth()->id(),
+            // En la API el autenticado es un ClienteApi (no un usuario): su nombre va en el detalle.
+            'user_id' => $usuario?->id ?? (auth()->user() instanceof User ? auth()->id() : null),
             'accion' => $accion,
             'entidad' => is_string($entidad) ? $entidad : class_basename($entidad),
             'entidad_id' => is_string($entidad) ? null : $entidad->getKey(),

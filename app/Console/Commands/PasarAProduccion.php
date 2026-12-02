@@ -29,7 +29,7 @@ class PasarAProduccion extends Command
 
     /** Tablas que se vacían, en orden seguro para las llaves foráneas. */
     private const TABLAS = [
-        'auditoria', 'pagos', 'matricula_detalles', 'matriculas', 'fichas_notas', 'notas',
+        'auditoria', 'actas_recibidas', 'pagos', 'matricula_detalles', 'matriculas', 'fichas_notas', 'notas',
         'estudiantes', 'periodos', 'sessions', 'password_reset_tokens', 'users',
     ];
 

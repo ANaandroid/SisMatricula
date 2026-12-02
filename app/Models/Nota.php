@@ -3,16 +3,17 @@
 namespace App\Models;
 
 use App\Enums\EstadoNota;
+use App\Enums\OrigenNota;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Nota extends Model
 {
-    protected $fillable = ['estudiante_id', 'curso_id', 'periodo_id', 'nota', 'estado'];
+    protected $fillable = ['estudiante_id', 'curso_id', 'periodo_id', 'nota', 'estado', 'origen', 'acta_codigo'];
 
     protected function casts(): array
     {
-        return ['estado' => EstadoNota::class, 'nota' => 'decimal:2'];
+        return ['estado' => EstadoNota::class, 'origen' => OrigenNota::class, 'nota' => 'decimal:2'];
     }
 
     public function estudiante(): BelongsTo

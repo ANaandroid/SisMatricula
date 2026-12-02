@@ -38,7 +38,7 @@
                     <thead class="table-cabecera"><tr><th>Período</th><th>Ciclo</th><th>Curso</th><th>Nota</th><th>Estado</th></tr></thead>
                     <tbody>
                     @forelse ($estudiante->notas->sortBy([['periodo.fecha_inicio', 'desc'], ['curso.ciclo', 'asc']]) as $n)
-                        <tr><td>{{ $n->periodo->nombre }}</td><td>{{ $n->curso->ciclo }}</td><td>{{ $n->curso->nombre }}</td><td>{{ number_format($n->nota, 2) }}</td>
+                        <tr><td>{{ $n->periodo->nombre }}</td><td>{{ $n->curso->ciclo }}</td><td>{{ $n->curso->nombre }}</td><td>{{ number_format($n->nota, 2) }}@if ($n->acta_codigo) <i class="bi bi-cloud-arrow-down text-primary" title="Acta {{ $n->acta_codigo }} del Sistema Académico"></i>@endif</td>
                             <td><span class="badge text-bg-{{ $n->estaAprobado() ? 'success' : 'danger' }}">{{ $n->estado->label() }}</span></td></tr>
                     @empty
                         <tr><td colspan="5" class="text-center py-3">Sin notas registradas.</td></tr>

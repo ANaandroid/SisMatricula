@@ -10,6 +10,19 @@
     Las matrículas pendientes, observadas o anuladas no avanzan.
 </div>
 
+@if ($sinNotas->isNotEmpty())
+    <div class="alert alert-info">
+        <p class="mb-2"><i class="bi bi-journal-x"></i> <b>{{ $sinNotas->count() }} curso(s) tienen estudiantes matriculados sin nota</b>
+            (p. ej. el docente aún no envió el acta desde el Sistema Académico). Puede cerrar igual; las notas pueden llegar después solo si el período sigue abierto.</p>
+        <ul class="mb-0 small">
+            @foreach ($sinNotas->take(15) as $fila)
+                <li>{{ $fila['curso']->programa->nombre }} · ciclo {{ $fila['curso']->ciclo }} · {{ $fila['curso']->nombre }}: faltan {{ $fila['faltan'] }} de {{ $fila['total'] }}</li>
+            @endforeach
+            @if ($sinNotas->count() > 15)<li>… y {{ $sinNotas->count() - 15 }} curso(s) más.</li>@endif
+        </ul>
+    </div>
+@endif
+
 <div class="row g-3">
     @foreach ([['Pasan al ciclo siguiente', $promover, 'arrow-up-circle', 'success', true], ['Egresan', $egresar, 'mortarboard', 'primary', false]] as [$titulo, $lista, $icono, $color, $conDestino])
         <div class="col-lg-6">

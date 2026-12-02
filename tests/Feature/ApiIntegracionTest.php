@@ -1,0 +1,200 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\EstadoEstudiante;
+use App\Enums\EstadoPeriodo;
+use App\Enums\OrigenNota;
+use App\Enums\Rol;
+use App\Models\Auditoria;
+use App\Models\ClienteApi;
+use App\Models\Estudiante;
+use App\Models\Nota;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+/** RF-29 (catálogos y matriculados por API) y RF-30 (actas de notas del Sistema Académico). */
+class ApiIntegracionTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function token(array $habilidades = ClienteApi::HABILIDADES, string $nombre = 'Sistema Académico'): string
+    {
+        return ClienteApi::firstOrCreate(['nombre' => $nombre])->createToken('pruebas', $habilidades)->plainTextToken;
+    }
+
+    /** Estudiante de ciclo 2 con matrícula confirmada en el período activo (cursos del ciclo 2). */
+    private function matriculado(array $esc, array $notasCiclo1 = [15, 15, 15], string $estado = 'confirmada'): Estudiante
+    {
+        $est = $this->regular($esc, $notasCiclo1);
+        $m = $est->matriculas()->create(['periodo_id' => $esc['actual']->id, 'ciclo' => 2, 'estado' => $estado, 'fecha_matricula' => now()]);
+        foreach ($esc['programa']->cursosDelCiclo(2) as $curso) {
+            $m->detalles()->create(['curso_id' => $curso->id, 'tipo' => 'regular']);
+        }
+
+        return $est->refresh();
+    }
+
+    private function acta(array $esc, array $notas, string $codigo = 'ACTA-2026-0001'): array
+    {
+        return [
+            'codigo' => $codigo,
+            'periodo_id' => $esc['actual']->id,
+            'curso_id' => $esc['programa']->cursosDelCiclo(2)->first()->id,
+            'tipo' => 'regular',
+            'notas' => $notas,
+        ];
+    }
+
+    public function test_sin_token_responde_401_en_json(): void
+    {
+        $this->getJson('/api/v1/programas')->assertUnauthorized();
+        $this->get('/api/v1/programas')->assertUnauthorized()->assertHeader('Content-Type', 'application/json');
+    }
+
+    public function test_la_sesion_web_no_sirve_para_la_api(): void
+    {
+        $this->actingAs($this->usuario(Rol::ADMIN))->getJson('/api/v1/programas')->assertUnauthorized();
+    }
+
+    public function test_cada_ruta_exige_su_habilidad(): void
+    {
+        $esc = $this->escenario();
+        $soloActas = $this->token(['actas:enviar']);
+        $this->withToken($soloActas)->getJson('/api/v1/cursos')->assertForbidden();
+
+        $soloLectura = $this->token(['catalogos:leer'], 'Lector');
+        $this->app['auth']->forgetGuards(); // en las pruebas el guard recuerda al cliente de la petición anterior
+        $this->withToken($soloLectura)->postJson('/api/v1/actas', $this->acta($esc, [['dni' => '12345678', 'nota' => 14]]))->assertForbidden();
+    }
+
+    public function test_un_cliente_desactivado_pierde_el_acceso(): void
+    {
+        $token = $this->token();
+        ClienteApi::query()->update(['estado' => false]);
+
+        $this->withToken($token)->getJson('/api/v1/programas')->assertForbidden();
+    }
+
+    public function test_catalogos_y_matriculados_solo_confirmados(): void
+    {
+        $esc = $this->escenario();
+        $confirmado = $this->matriculado($esc);
+        $pendiente = $this->matriculado($esc, estado: 'pendiente');
+        $token = $this->token();
+
+        $this->withToken($token)->getJson('/api/v1/programas')->assertOk()->assertJsonFragment(['nombre' => $esc['programa']->nombre]);
+        $this->withToken($token)->getJson('/api/v1/cursos?ciclo=2&programa_id='.$esc['programa']->id)->assertOk()->assertJsonCount(3, 'data');
+        $this->withToken($token)->getJson('/api/v1/periodos')->assertOk()->assertJsonFragment(['nombre' => '2026-2', 'estado' => 'activo']);
+
+        $curso = $esc['programa']->cursosDelCiclo(2)->first();
+        $respuesta = $this->withToken($token)->getJson('/api/v1/periodos/'.$esc['actual']->id.'/matriculados?curso_id='.$curso->id)
+            ->assertOk()->assertJsonPath('meta.total', 1);
+        $respuesta->assertJsonFragment(['dni' => $confirmado->dni])->assertJsonMissing(['dni' => $pendiente->dni]);
+        // Ley 29733: no se envían datos de contacto.
+        $this->assertStringNotContainsString($confirmado->user->email, $respuesta->getContent());
+    }
+
+    public function test_el_acta_registra_las_notas_y_un_reenvio_no_duplica(): void
+    {
+        $esc = $this->escenario();
+        $a = $this->matriculado($esc);
+        $b = $this->matriculado($esc);
+        $token = $this->token();
+        $acta = $this->acta($esc, [['dni' => $a->dni, 'nota' => 15], ['dni' => $b->dni, 'nota' => 11]]);
+
+        $this->withToken($token)->postJson('/api/v1/actas', $acta)->assertCreated()
+            ->assertJsonPath('data.repetida', false)
+            ->assertJsonFragment(['dni' => $b->dni, 'estado' => 'desaprobado']);
+
+        $nota = Nota::where('estudiante_id', $a->id)->where('periodo_id', $esc['actual']->id)->firstOrFail();
+        $this->assertSame(OrigenNota::ACADEMICO, $nota->origen);
+        $this->assertSame('ACTA-2026-0001', $nota->acta_codigo);
+
+        // Reenvío (p. ej. se cortó la conexión): mismo resultado, nada nuevo.
+        $this->withToken($token)->postJson('/api/v1/actas', array_merge($acta, ['notas' => array_reverse($acta['notas'])]))
+            ->assertOk()->assertJsonPath('data.repetida', true);
+        $this->assertSame(2, Nota::where('periodo_id', $esc['actual']->id)->count());
+        $this->assertSame(1, Auditoria::where('accion', 'recibir_acta')->count());
+    }
+
+    public function test_el_mismo_codigo_con_otras_notas_se_rechaza(): void
+    {
+        $esc = $this->escenario();
+        $a = $this->matriculado($esc);
+        $token = $this->token();
+
+        $this->withToken($token)->postJson('/api/v1/actas', $this->acta($esc, [['dni' => $a->dni, 'nota' => 15]]))->assertCreated();
+        $this->withToken($token)->postJson('/api/v1/actas', $this->acta($esc, [['dni' => $a->dni, 'nota' => 18]]))->assertStatus(409);
+
+        // La corrección va en un acta rectificatoria con código nuevo.
+        $this->withToken($token)->postJson('/api/v1/actas', ['tipo' => 'rectificatoria'] + $this->acta($esc, [['dni' => $a->dni, 'nota' => 18]], 'ACTA-2026-0001-R1'))
+            ->assertCreated();
+        $this->assertEquals(18, Nota::where('estudiante_id', $a->id)->where('periodo_id', $esc['actual']->id)->value('nota'));
+    }
+
+    public function test_si_un_estudiante_no_corresponde_no_se_registra_ninguna_nota(): void
+    {
+        $esc = $this->escenario();
+        $a = $this->matriculado($esc);
+        $sinMatricula = $this->regular($esc);
+
+        $this->withToken($this->token())->postJson('/api/v1/actas', $this->acta($esc, [
+            ['dni' => $a->dni, 'nota' => 15],
+            ['dni' => $sinMatricula->dni, 'nota' => 14],
+            ['dni' => '99999999', 'nota' => 14],
+        ]))->assertUnprocessable()
+            ->assertJsonCount(2, 'errores')
+            ->assertJsonFragment(['dni' => '99999999', 'motivo' => 'No existe un estudiante con ese DNI.']);
+
+        $this->assertSame(0, Nota::where('periodo_id', $esc['actual']->id)->count());
+    }
+
+    public function test_datos_invalidos_y_periodo_cerrado(): void
+    {
+        $esc = $this->escenario();
+        $a = $this->matriculado($esc);
+        $token = $this->token();
+
+        $this->withToken($token)->postJson('/api/v1/actas', $this->acta($esc, [['dni' => $a->dni, 'nota' => 21], ['dni' => $a->dni, 'nota' => 12]], 'malo'))
+            ->assertUnprocessable()->assertJsonValidationErrors(['codigo', 'notas.0.nota', 'notas.0.dni']);
+
+        $esc['actual']->update(['estado' => EstadoPeriodo::CERRADO]);
+        $this->withToken($token)->postJson('/api/v1/actas', $this->acta($esc, [['dni' => $a->dni, 'nota' => 15]]))
+            ->assertUnprocessable()->assertJsonPath('message', fn ($m) => str_contains($m, 'está cerrado'));
+    }
+
+    public function test_el_acta_aplica_rb11_y_retira_al_quinto_desaprobado(): void
+    {
+        $esc = $this->escenario();
+        $a = $this->matriculado($esc, [10, 10, 10]); // 3 desaprobados pendientes del ciclo 1
+        $cursos = $esc['programa']->cursosDelCiclo(2)->values();
+        $token = $this->token();
+
+        $this->withToken($token)->postJson('/api/v1/actas', ['curso_id' => $cursos[0]->id] + $this->acta($esc, [['dni' => $a->dni, 'nota' => 8]], 'ACTA-A'))
+            ->assertCreated()->assertJsonFragment(['estudiante_estado' => 'activo']);
+        $this->withToken($token)->postJson('/api/v1/actas', ['curso_id' => $cursos[1]->id] + $this->acta($esc, [['dni' => $a->dni, 'nota' => 9]], 'ACTA-B'))
+            ->assertCreated()->assertJsonFragment(['estudiante_estado' => 'retirado']);
+
+        $this->assertSame(EstadoEstudiante::RETIRADO, $a->refresh()->estado);
+    }
+
+    public function test_el_comando_crea_y_revoca_el_token(): void
+    {
+        $this->artisan('integracion:token')->expectsOutputToContain('cópielo ahora')->assertSuccessful();
+        $this->assertSame(1, ClienteApi::firstOrFail()->tokens()->count());
+
+        $this->artisan('integracion:token', ['--revocar' => true])->assertSuccessful();
+        $this->assertSame(0, ClienteApi::firstOrFail()->tokens()->count());
+        $this->assertFalse(ClienteApi::firstOrFail()->estado);
+    }
+
+    public function test_al_cerrar_el_periodo_se_avisa_de_cursos_sin_notas(): void
+    {
+        $esc = $this->escenario();
+        $this->matriculado($esc);
+
+        $this->actingAs($this->usuario(Rol::ADMIN))->get(route('periodos.cerrar.confirmar', $esc['actual']))
+            ->assertOk()->assertSee('tienen estudiantes matriculados sin nota')->assertSee('faltan 1 de 1');
+    }
+}
