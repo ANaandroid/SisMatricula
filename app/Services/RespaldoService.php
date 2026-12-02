@@ -24,7 +24,10 @@ class RespaldoService
 
     public function directorio(): string
     {
-        return storage_path('app/respaldos'); // fuera de public/ y fuera del disco «local» (no se respalda a sí mismo)
+        // Fuera de public/ y fuera del disco «local» (no se respalda a sí mismo). Las pruebas usan otra carpeta.
+        $propio = config('matriculas.respaldos.directorio');
+
+        return $propio ? base_path($propio) : storage_path('app/respaldos');
     }
 
     /** Crea bd-AAAAMMDD-HHMMSS.sql.gz y devuelve su ruta. */

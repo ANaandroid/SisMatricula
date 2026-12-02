@@ -166,9 +166,17 @@ Cada comando va precedido de `cd /home/USUARIO/sismatricula && /usr/local/apps/p
 - Registra `https://matriculas.navussync.com/up` en un monitor gratuito (UptimeRobot, Better Stack): avisa por correo si el sistema deja de responder.
 - Revisa de vez en cuando `storage/logs/laravel-AAAA-MM-DD.log` y `storage/logs/respaldos.log`.
 
-## 12. Si el sistema pasa a usarse con estudiantes reales
+## 12. Pasar de la demostración a producción real
 
-- `DEMO_PERMITIDA=false`; desactiva o borra todas las cuentas `@iestp.test` y crea un Administrador con nombre propio.
+1. `.env`: `DEMO_PERMITIDA=false` y `APP_DEBUG=false`.
+2. Cron de un solo uso (respalda primero; borra estudiantes, matrículas, pagos, notas, vouchers, períodos, auditoría y **todos** los usuarios; conserva programas, cursos y datos de pago; crea el Administrador real):
+
+   ```bash
+   cd /home/USUARIO/sismatricula && [ ! -f storage/logs/produccion.ok ] && ( /usr/local/apps/php83/bin/php artisan sistema:produccion --correo=CORREO_DEL_ADMIN --nombre="Administrador del sistema" --confirmar ; touch storage/logs/produccion.ok ) >> storage/logs/produccion.log 2>&1
+   ```
+
+3. Al Administrador le llega un correo «Restablecer contraseña» para crear **su propia** contraseña (vence en 60 minutos; después puede usar «¿Olvidaste tu contraseña?»). La contraseña no aparece en ningún log.
+4. El Administrador crea el período académico, los usuarios de Secretaría y Tesorería, revisa los montos en «Datos de pago» y Secretaría registra a los estudiantes con sus notas anteriores (los de ciclo 2 en adelante son regulares).
 - Cambia la contraseña de la base de datos, la `GEMINI_API_KEY` y la contraseña del correo.
 - Para el asistente, usa un plan de Gemini de pago (las consultas del plan gratuito pueden usarse para entrenar modelos de Google) y verifica la inscripción del banco de datos ante la Autoridad Nacional de Protección de Datos Personales.
 
