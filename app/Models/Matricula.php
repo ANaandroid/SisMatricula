@@ -13,11 +13,11 @@ class Matricula extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['estudiante_id', 'periodo_id', 'ciclo', 'estado', 'fecha_matricula', 'observaciones'];
+    protected $fillable = ['estudiante_id', 'periodo_id', 'ciclo', 'estado', 'montos', 'fecha_matricula', 'observaciones'];
 
     protected function casts(): array
     {
-        return ['estado' => EstadoMatricula::class, 'fecha_matricula' => 'datetime', 'ciclo' => 'integer'];
+        return ['estado' => EstadoMatricula::class, 'montos' => 'array', 'fecha_matricula' => 'datetime', 'ciclo' => 'integer'];
     }
 
     public function estudiante(): BelongsTo

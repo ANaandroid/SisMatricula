@@ -9,6 +9,7 @@ use App\Models\Matricula;
 use App\Models\Periodo;
 use App\Models\Programa;
 use App\Models\User;
+use App\Services\MatriculaService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -78,5 +79,26 @@ class DatosPagoTest extends TestCase
         $m = $est->matriculas()->create(['periodo_id' => $periodo->id, 'ciclo' => 1, 'estado' => 'pendiente', 'fecha_matricula' => now()]);
 
         return [$est, $m];
+    }
+
+    /** B2: el Administrador cambia las tarifas; las matrículas ya registradas conservan sus montos. */
+    public function test_cambiar_montos_no_altera_matriculas_ya_registradas(): void
+    {
+        $esc = $this->escenario();
+        $est = Estudiante::factory()->create(['programa_id' => $esc['programa']->id]);
+        $this->actingAs($est->user)->post('/matriculas');
+        $antigua = $est->matriculas()->firstOrFail();
+
+        $this->actingAs($this->usuario(Rol::ADMIN))->put('/configuracion/pagos', [
+            'monto_ficha_notas' => '2', 'monto_matricula' => '150.50', 'monto_repitencia_por_credito' => '12',
+        ])->assertSessionHas('success');
+
+        $this->assertSame(150.5, Configuracion::montos()['matricula']);
+        $this->assertSame(['matricula' => 100.0], app(MatriculaService::class)->montosRequeridos($antigua->refresh()));
+        $this->assertDatabaseHas('auditoria', ['accion' => 'actualizar_montos']);
+
+        $otro = Estudiante::factory()->create(['programa_id' => $esc['programa']->id]);
+        $this->actingAs($otro->user)->post('/matriculas');
+        $this->assertSame(['matricula' => 150.5], app(MatriculaService::class)->montosRequeridos($otro->matriculas()->firstOrFail()));
     }
 }

@@ -87,7 +87,7 @@ class AsistenteService
     /** Instrucciones del sistema: reglamento + datos del estudiante de la sesión. */
     public function instrucciones(Estudiante $estudiante): string
     {
-        $montos = config('matriculas.montos');
+        $montos = Configuracion::montos();
         $periodo = Periodo::activo()->first();
         $pago = Configuracion::datosPago();
 

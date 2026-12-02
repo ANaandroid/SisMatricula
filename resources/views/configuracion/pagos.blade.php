@@ -24,6 +24,15 @@
                 </div>
             </div>
             <div class="card shadow-sm mt-3">
+                <div class="card-header bg-body"><h2 class="h6 mb-0"><i class="bi bi-cash-stack me-1"></i> Montos (RB-12)</h2></div>
+                <div class="card-body row g-3">
+                    <x-input name="monto_ficha_notas" label="Ficha de notas (S/)" :value="number_format($montos['ficha_notas'], 2, '.', '')" type="number" step="0.01" min="0" required col="col-md-4" />
+                    <x-input name="monto_matricula" label="Derecho de matrícula (S/)" :value="number_format($montos['matricula'], 2, '.', '')" type="number" step="0.01" min="0" required col="col-md-4" />
+                    <x-input name="monto_repitencia_por_credito" label="Repitencia por crédito (S/)" :value="number_format($montos['repitencia_por_credito'], 2, '.', '')" type="number" step="0.01" min="0" required col="col-md-4" />
+                    <p class="small text-muted mb-0">Los cambios se aplican a las matrículas que se registren desde ahora; las ya registradas conservan los montos con que se crearon.</p>
+                </div>
+            </div>
+            <div class="card shadow-sm mt-3">
                 <div class="card-body">
                     <label for="pago_instrucciones" class="form-label">Indicaciones adicionales</label>
                     <textarea id="pago_instrucciones" name="pago_instrucciones" rows="2" maxlength="500" class="form-control @error('pago_instrucciones') is-invalid @enderror" placeholder="Ej. Horario de atención de Caja: lunes a viernes de 8:00 a 13:00">{{ old('pago_instrucciones', $datos['pago_instrucciones']) }}</textarea>

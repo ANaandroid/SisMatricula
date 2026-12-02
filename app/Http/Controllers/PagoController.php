@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\TipoDetalle;
 use App\Exceptions\ReglaNegocioException;
 use App\Http\Requests\StorePagoRequest;
+use App\Models\Configuracion;
 use App\Models\Matricula;
 use App\Models\Pago;
 use App\Services\PagoService;
@@ -35,7 +36,7 @@ class PagoController extends Controller
             'matricula' => $matricula,
             'conceptos' => $this->servicio->porPagar($matricula),
             'ampliacion' => $this->servicio->enAmpliacion($matricula),
-            'costoRepitencia' => config('matriculas.montos.repitencia_por_credito'),
+            'costoRepitencia' => Configuracion::montos()['repitencia_por_credito'],
             'repitencias' => $matricula->detalles()->where('tipo', TipoDetalle::REPITENCIA->value)->count(),
         ]);
     }

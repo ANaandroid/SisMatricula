@@ -11,6 +11,7 @@ use App\Enums\Rol;
 use App\Enums\TipoDetalle;
 use App\Enums\TipoPago;
 use App\Exceptions\ReglaNegocioException;
+use App\Models\Configuracion;
 use App\Models\Estudiante;
 use App\Models\FichaNota;
 use App\Models\Matricula;
@@ -119,6 +120,7 @@ class MatriculaService
             $matricula->detalles()->create(['curso_id' => $cursoId, 'tipo' => TipoDetalle::REPITENCIA]);
         }
 
+        $matricula->update(['montos' => $this->calcularMontos($matricula)]);
         $this->auditoria->registrar('registrar_matricula', $matricula, 'Ciclo '.$matricula->ciclo.', '.$cursosRepitencia->count().' curso(s) de repitencia');
 
         return $matricula;
@@ -135,7 +137,7 @@ class MatriculaService
         $ids = $this->validarRepitencia($datos, $cursosRepitencia);
         $repitencia = $datos['desaprobados']->whereIn('id', $ids->all())->values();
 
-        $montos = config('matriculas.montos');
+        $montos = Configuracion::montos();
         $out = [];
         if (! $datos['esIngresante']) {
             $out[TipoPago::FICHA_NOTAS->value] = $montos['ficha_notas'];
@@ -191,6 +193,7 @@ class MatriculaService
             foreach ($ids as $cursoId) {
                 $matricula->detalles()->create(['curso_id' => $cursoId, 'tipo' => TipoDetalle::REPITENCIA]);
             }
+            $matricula->update(['montos' => $this->calcularMontos($matricula)]);
             $this->auditoria->registrar('modificar_matricula', $matricula, 'Repitencia: '.$antes.' → '.$ids->count().' curso(s)');
 
             return $matricula->refresh();
@@ -216,7 +219,18 @@ class MatriculaService
      */
     public function montosRequeridos(Matricula $matricula): array
     {
-        $montos = config('matriculas.montos');
+        // B2: lo que se fijó al registrar (o modificar) la matrícula; las antiguas sin dato se calculan.
+        if (is_array($matricula->montos)) {
+            return array_map('floatval', $matricula->montos);
+        }
+
+        return $this->calcularMontos($matricula);
+    }
+
+    /** RB-12: montos según las tarifas vigentes y los cursos de repitencia activos. */
+    private function calcularMontos(Matricula $matricula): array
+    {
+        $montos = Configuracion::montos();
         // RB-03: se decide por el ciclo de la matrícula (no cambia aunque el estudiante pase de ciclo después).
         $esRegular = $matricula->ciclo > 1;
 
@@ -371,7 +385,7 @@ class MatriculaService
     /** RB-12: costo de repitencia para una cantidad de créditos. */
     public static function costoRepitencia(int $creditos): float
     {
-        return round($creditos * (float) config('matriculas.montos.repitencia_por_credito'), 2);
+        return round($creditos * (float) Configuracion::montos()['repitencia_por_credito'], 2);
     }
 
     /** RB-05 / RF-17: solo se confirma una matrícula pagada. */

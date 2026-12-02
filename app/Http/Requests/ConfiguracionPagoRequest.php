@@ -24,6 +24,9 @@ class ConfiguracionPagoRequest extends FormRequest
             'pago_instrucciones' => ['nullable', 'string', 'max:500'],
             'pago_qr' => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:1024'],
             'quitar_qr' => ['nullable', 'boolean'],
+            'monto_ficha_notas' => ['sometimes', 'required', 'numeric', 'min:0', 'max:9999'],
+            'monto_matricula' => ['sometimes', 'required', 'numeric', 'min:0', 'max:9999'],
+            'monto_repitencia_por_credito' => ['sometimes', 'required', 'numeric', 'min:0', 'max:9999'],
         ];
     }
 
@@ -34,6 +37,10 @@ class ConfiguracionPagoRequest extends FormRequest
 
     public function attributes(): array
     {
-        return ['yape_numero' => 'número de Yape/Plin', 'banco_cci' => 'CCI', 'pago_qr' => 'imagen del QR'];
+        return [
+            'yape_numero' => 'número de Yape/Plin', 'banco_cci' => 'CCI', 'pago_qr' => 'imagen del QR',
+            'monto_ficha_notas' => 'monto de la ficha de notas', 'monto_matricula' => 'derecho de matrícula',
+            'monto_repitencia_por_credito' => 'repitencia por crédito',
+        ];
     }
 }

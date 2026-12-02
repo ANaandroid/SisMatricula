@@ -15,7 +15,7 @@ class ConfiguracionPagoController extends Controller
 {
     public function edit(): View
     {
-        return view('configuracion.pagos', ['datos' => Configuracion::datosPago()]);
+        return view('configuracion.pagos', ['datos' => Configuracion::datosPago(), 'montos' => Configuracion::montos()]);
     }
 
     public function update(ConfiguracionPagoRequest $request, AuditoriaService $auditoria): RedirectResponse
@@ -24,6 +24,20 @@ class ConfiguracionPagoController extends Controller
 
         foreach (['yape_numero', 'yape_titular', 'banco_nombre', 'banco_cuenta', 'banco_cci', 'banco_titular', 'pago_instrucciones'] as $clave) {
             Configuracion::guardar($clave, $datos[$clave] ?? null);
+        }
+
+        // RB-12 / B2: las tarifas nuevas se aplican a las matrículas que se registren desde ahora.
+        $montosAntes = Configuracion::montos();
+        foreach (array_keys(Configuracion::MONTOS) as $clave) {
+            if (array_key_exists($clave, $datos)) {
+                Configuracion::guardar($clave, number_format((float) $datos[$clave], 2, '.', ''));
+            }
+        }
+        $montosDespues = Configuracion::montos();
+        if ($montosAntes !== $montosDespues) {
+            $auditoria->registrar('actualizar_montos', 'Configuracion', collect($montosDespues)
+                ->map(fn ($v, $k) => $k.': '.number_format($montosAntes[$k], 2).' → '.number_format($v, 2))
+                ->filter(fn ($t, $k) => $montosAntes[$k] !== $montosDespues[$k])->implode('; '));
         }
 
         $anterior = Configuracion::valor('pago_qr');

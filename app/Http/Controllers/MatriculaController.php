@@ -6,6 +6,7 @@ use App\Enums\TipoDetalle;
 use App\Exceptions\ReglaNegocioException;
 use App\Http\Requests\AgregarRepitenciaRequest;
 use App\Http\Requests\StoreMatriculaRequest;
+use App\Models\Configuracion;
 use App\Models\FichaNota;
 use App\Models\Matricula;
 use App\Services\MatriculaService;
@@ -43,7 +44,7 @@ class MatriculaController extends Controller
 
         return view('matriculas.create', $datos + [
             'estudiante' => $estudiante,
-            'montos' => config('matriculas.montos'),
+            'montos' => Configuracion::montos(),
         ]);
     }
 
@@ -84,7 +85,7 @@ class MatriculaController extends Controller
 
         return view('matriculas.create', $datos + [
             'estudiante' => $matricula->estudiante,
-            'montos' => config('matriculas.montos'),
+            'montos' => Configuracion::montos(),
             'matricula' => $matricula,
             'elegidos' => $matricula->detalles()->where('tipo', TipoDetalle::REPITENCIA->value)->pluck('curso_id')->all(),
         ]);
@@ -156,7 +157,7 @@ class MatriculaController extends Controller
         return view('matriculas.repitencia', [
             'matricula' => $matricula->load('periodo'),
             'disponibles' => $disponibles,
-            'porCredito' => (float) config('matriculas.montos.repitencia_por_credito'),
+            'porCredito' => Configuracion::montos()['repitencia_por_credito'],
         ]);
     }
 
