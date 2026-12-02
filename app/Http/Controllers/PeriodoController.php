@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\EstadoPeriodo;
+use App\Exceptions\ReglaNegocioException;
 use App\Http\Requests\PeriodoRequest;
 use App\Models\Periodo;
 use App\Services\PeriodoService;
@@ -66,10 +67,24 @@ class PeriodoController extends Controller
         return back()->with('success', "Período {$periodo->nombre} activado; los demás quedaron inactivos.");
     }
 
-    public function cerrar(Periodo $periodo): RedirectResponse
+    /** RB-19: vista previa de quiénes pasan de ciclo y quiénes egresan antes de cerrar. */
+    public function confirmarCierre(Periodo $periodo, PeriodoService $servicio): View|RedirectResponse
     {
-        $periodo->update(['estado' => EstadoPeriodo::CERRADO]);
+        if ($periodo->estado === EstadoPeriodo::CERRADO) {
+            return redirect()->route('periodos.index')->with('error', 'El período '.$periodo->nombre.' ya está cerrado.');
+        }
 
-        return back()->with('success', "Período {$periodo->nombre} cerrado.");
+        return view('periodos.cerrar', ['periodo' => $periodo] + $servicio->vistaPreviaCierre($periodo));
+    }
+
+    public function cerrar(Periodo $periodo, PeriodoService $servicio): RedirectResponse
+    {
+        try {
+            $resumen = $servicio->cerrar($periodo);
+        } catch (ReglaNegocioException $e) {
+            return redirect()->route('periodos.index')->with('error', $e->getMessage());
+        }
+
+        return redirect()->route('periodos.index')->with('success', "Período {$periodo->nombre} cerrado: {$resumen['promovidos']} estudiante(s) pasaron de ciclo y {$resumen['egresados']} egresaron.");
     }
 }

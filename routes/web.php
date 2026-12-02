@@ -95,6 +95,7 @@ Route::middleware(['auth', 'activo'])->group(function () {
         Route::resource('usuarios', UserController::class)->except('show')->parameters(['usuarios' => 'usuario']);
         Route::resource('periodos', PeriodoController::class)->except('show');
         Route::patch('/periodos/{periodo}/activar', [PeriodoController::class, 'activar'])->name('periodos.activar');
+        Route::get('/periodos/{periodo}/cerrar', [PeriodoController::class, 'confirmarCierre'])->name('periodos.cerrar.confirmar');
         Route::patch('/periodos/{periodo}/cerrar', [PeriodoController::class, 'cerrar'])->name('periodos.cerrar');
         Route::resource('programas', ProgramaController::class)->except('show');
         Route::resource('cursos', CursoController::class)->except('show');

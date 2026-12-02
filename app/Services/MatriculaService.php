@@ -135,7 +135,7 @@ class MatriculaService
 
         $montos = config('matriculas.montos');
         $out = [];
-        if ($estudiante->matriculas()->where('estado', EstadoMatricula::CONFIRMADA->value)->exists()) {
+        if (! $datos['esIngresante']) {
             $out[TipoPago::FICHA_NOTAS->value] = $montos['ficha_notas'];
         }
         $out[TipoPago::MATRICULA->value] = $montos['matricula'];
@@ -215,10 +215,8 @@ class MatriculaService
     public function montosRequeridos(Matricula $matricula): array
     {
         $montos = config('matriculas.montos');
-        $esRegular = $matricula->estudiante->matriculas()
-            ->where('id', '!=', $matricula->id)
-            ->where('estado', EstadoMatricula::CONFIRMADA->value)
-            ->exists();
+        // RB-03: se decide por el ciclo de la matrícula (no cambia aunque el estudiante pase de ciclo después).
+        $esRegular = $matricula->ciclo > 1;
 
         $out = [];
         if ($esRegular) {

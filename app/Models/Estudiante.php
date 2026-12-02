@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use App\Enums\EstadoEstudiante;
-use App\Enums\EstadoMatricula;
 use App\Enums\EstadoNota;
 use App\Enums\TipoIngreso;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -63,10 +62,13 @@ class Estudiante extends Model
         return $this->apellidos.', '.$this->nombres;
     }
 
-    /** RB-03: ingresante = no tiene matrículas confirmadas previas. */
+    /**
+     * RB-03: ingresante = estudiante del primer ciclo. Desde el ciclo 2 es regular aunque no tenga
+     * matrículas anteriores en el sistema (Secretaría carga sus notas previas antes de matricularse).
+     */
     public function esIngresante(): bool
     {
-        return ! $this->matriculas()->where('estado', EstadoMatricula::CONFIRMADA->value)->exists();
+        return $this->ciclo_actual <= 1;
     }
 
     /**
