@@ -49,7 +49,8 @@
                     @else
                         <p class="text-muted small">Aún no se cargó un QR.</p>
                     @endif
-                    <input type="file" name="pago_qr" accept=".jpg,.jpeg,.png" class="form-control @error('pago_qr') is-invalid @enderror">
+                    <label for="pago_qr" class="form-label">{{ $datos['pago_qr'] ? 'Reemplazar imagen del QR' : 'Subir imagen del QR' }}</label>
+                    <input type="file" id="pago_qr" name="pago_qr" accept=".jpg,.jpeg,.png" class="form-control @error('pago_qr') is-invalid @enderror">
                     @error('pago_qr')<div class="invalid-feedback">{{ $message }}</div>@enderror
                     <p class="small text-muted mt-2 mb-0">En Yape: «Mi QR» → descargar la imagen. JPG o PNG ≤ 1 MB.</p>
                 </div>

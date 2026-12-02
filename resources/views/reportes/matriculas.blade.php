@@ -19,12 +19,12 @@
     </form>
 </div></div>
 <div class="row g-3 mb-3">
-    <div class="col-md-3"><div class="card shadow-sm"><div class="card-body"><div class="text-muted small">Total</div><div class="h3 mb-0">{{ $matriculas->count() }}</div></div></div></div>
+    <div class="col-md-3"><div class="card shadow-sm"><div class="card-body"><div class="text-muted small">Total</div><div class="h3 mb-0">{{ $matriculas->total() }}</div></div></div></div>
     @foreach ($resumen as $estado => $total)
         <div class="col-md-3"><div class="card shadow-sm"><div class="card-body"><div class="text-muted small">{{ $estado }}</div><div class="h3 mb-0">{{ $total }}</div></div></div></div>
     @endforeach
 </div>
 <div class="card shadow-sm"><div class="card-body p-0 table-responsive">
     @include('reportes._tabla_matriculas')
-</div></div>
+</div>@if ($matriculas->hasPages())<div class="card-footer bg-body">{{ $matriculas->links() }}</div>@endif</div>
 @stop

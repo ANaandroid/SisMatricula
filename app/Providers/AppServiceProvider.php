@@ -82,7 +82,7 @@ class AppServiceProvider extends ServiceProvider
             'adminlte.logout_method' => 'POST',
             'adminlte.register_url' => null,
             'adminlte.password_reset_url' => 'password/reset', // RF-26
-            'adminlte.assets.cdn_fallback' => true,
+            'adminlte.assets.cdn_fallback' => false, // M7: assets locales; la CSP bloquearía un CDN
             'adminlte.color_mode.default' => 'light',
             'adminlte.menu' => [
                 ['text' => 'Inicio', 'route' => 'dashboard', 'icon' => 'bi bi-speedometer2'],

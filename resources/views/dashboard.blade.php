@@ -1,3 +1,4 @@
+@use('App\Enums\EstadoEstudiante')
 @extends('layouts.panel')
 @section('page_title', 'Inicio')
 @section('page_heading', 'Bienvenido, '.auth()->user()->name)
@@ -15,7 +16,7 @@
     </div>
 
     @isset($estudiante)
-        @if ($estudiante?->estado->value !== 'retirado')
+        @if ($estudiante?->estado !== EstadoEstudiante::RETIRADO)
             <x-progreso-matricula :matricula="$matricula" :periodo="$periodo" />
         @endif
         <div class="row g-3">
@@ -26,7 +27,7 @@
             </div></div></div>
             <div class="col-md-4"><div class="card border-0 shadow-sm h-100 card-elevable"><div class="card-body">
                 <div class="text-muted small">Matrícula del período</div>
-                @if ($estudiante?->estado->value === 'retirado')
+                @if ($estudiante?->estado === EstadoEstudiante::RETIRADO)
                     <div class="my-2"><span class="badge text-bg-danger">Retirado (RB-11)</span></div>
                 @elseif ($matricula)
                     <div class="my-2"><x-badge :estado="$matricula->estado" /></div>

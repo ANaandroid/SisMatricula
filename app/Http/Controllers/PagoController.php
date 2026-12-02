@@ -60,6 +60,8 @@ class PagoController extends Controller
         $this->authorize('view', $pago);
         abort_unless(Storage::disk('local')->exists($pago->comprobante), 404);
 
-        return Storage::disk('local')->download($pago->comprobante);
+        // B5: se muestra en el navegador (Tesorería lo revisa sin descargarlo). Solo hay JPG, PNG o PDF validados
+        // al subirlos, y la cabecera nosniff impide que se interprete como otro tipo.
+        return Storage::disk('local')->response($pago->comprobante, 'voucher-'.$pago->id.'.'.pathinfo($pago->comprobante, PATHINFO_EXTENSION));
     }
 }

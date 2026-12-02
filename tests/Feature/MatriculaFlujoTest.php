@@ -8,7 +8,7 @@ use App\Enums\Rol;
 use App\Models\Estudiante;
 use App\Models\FichaNota;
 use App\Models\Matricula;
-use App\Services\MatriculaService;
+use App\Services\FichaMatriculaService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -210,7 +210,7 @@ class MatriculaFlujoTest extends TestCase
         $esc = $this->escenario();
         $est = Estudiante::factory()->create(['programa_id' => $esc['programa']->id]);
         $m = $est->matriculas()->create(['periodo_id' => $esc['actual']->id, 'ciclo' => 1, 'estado' => 'confirmada', 'fecha_matricula' => now()]);
-        $codigo = MatriculaService::codigoVerificacion($m);
+        $codigo = FichaMatriculaService::codigoVerificacion($m);
 
         $this->get("/verificar/{$codigo}")->assertOk()->assertSee('Ficha auténtica')->assertSee($est->apellidos)->assertDontSee($est->dni);
         $falso = substr($codigo, 0, -1).(str_ends_with($codigo, 'A') ? 'B' : 'A');

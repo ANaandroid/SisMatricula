@@ -1,3 +1,4 @@
+@use('App\Enums\EstadoEstudiante')
 @extends('layouts.panel')
 @section('page_title', 'Estudiantes')
 @section('page_heading', 'Estudiantes')
@@ -19,7 +20,7 @@
             @forelse ($estudiantes as $e)
                 <tr>
                     <td>{{ $e->dni }}</td><td>{{ $e->nombreCompleto() }}</td><td class="small">{{ $e->programa->nombre }}</td><td>{{ $e->ciclo_actual }}</td>
-                    <td><span class="badge text-bg-{{ $e->estado->value === 'activo' ? 'success' : ($e->estado->value === 'retirado' ? 'danger' : 'secondary') }}">{{ $e->estado->label() }}</span></td>
+                    <td><span class="badge text-bg-{{ $e->estado === EstadoEstudiante::ACTIVO ? 'success' : ($e->estado === EstadoEstudiante::RETIRADO ? 'danger' : 'secondary') }}">{{ $e->estado->label() }}</span></td>
                     <td class="text-end text-nowrap">
                         <a href="{{ route('estudiantes.show', $e) }}" class="btn btn-sm btn-outline-info" title="Ficha y notas"><i class="bi bi-eye"></i></a>
                         <a href="{{ route('estudiantes.edit', $e) }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil"></i></a>

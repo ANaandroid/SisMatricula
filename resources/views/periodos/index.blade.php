@@ -1,3 +1,4 @@
+@use('App\Enums\EstadoPeriodo')
 @extends('layouts.panel')
 @section('page_title', 'Períodos')
 @section('page_heading', 'Períodos académicos')
@@ -13,11 +14,11 @@
                 <td class="fw-semibold">{{ $p->nombre }}</td>
                 <td>{{ $p->fecha_inicio->format('d/m/Y') }} – {{ $p->fecha_fin->format('d/m/Y') }}</td>
                 <td>{{ $p->fecha_inicio_matricula->format('d/m/Y') }} – {{ $p->fecha_fin_matricula->format('d/m/Y') }}</td>
-                <td><span class="badge text-bg-{{ $p->estado->value === 'activo' ? 'success' : ($p->estado->value === 'cerrado' ? 'dark' : 'secondary') }}">{{ $p->estado->label() }}</span></td>
+                <td><span class="badge text-bg-{{ $p->estado === EstadoPeriodo::ACTIVO ? 'success' : ($p->estado === EstadoPeriodo::CERRADO ? 'dark' : 'secondary') }}">{{ $p->estado->label() }}</span></td>
                 <td class="text-end text-nowrap">
-                    @if ($p->estado === \App\Enums\EstadoPeriodo::CERRADO)
+                    @if ($p->estado === EstadoPeriodo::CERRADO)
                         <span class="small text-muted me-1"><i class="bi bi-lock-fill"></i> Cerrado</span>
-                    @elseif ($p->estado !== \App\Enums\EstadoPeriodo::ACTIVO)
+                    @elseif ($p->estado !== EstadoPeriodo::ACTIVO)
                         <form method="POST" action="{{ route('periodos.activar', $p) }}" class="d-inline" onsubmit="return confirm('¿Activar el período {{ $p->nombre }}? Los demás períodos quedarán inactivos (RB-14).')">@csrf @method('PATCH')
                             <button class="btn btn-sm btn-success" title="Activar (RB-14)"><i class="bi bi-play-fill"></i> Activar</button></form>
                     @else

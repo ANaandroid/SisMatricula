@@ -23,9 +23,4 @@ class MatriculaPolicy
     {
         return $user->estudiante?->id === $matricula->estudiante_id;
     }
-
-    public function gestionar(User $user, Matricula $matricula): bool
-    {
-        return $user->tieneRol(Rol::ADMIN, Rol::SECRETARIA);
-    }
 }

@@ -1,3 +1,4 @@
+@use('App\Enums\EstadoMatricula')
 @extends('layouts.panel')
 @section('page_title', 'Historial')
 @section('page_heading', 'Historial de matrículas')
@@ -12,7 +13,7 @@
                 <td>{{ $m->periodo->nombre }}</td><td>{{ $m->ciclo }}</td><td>{{ $m->fecha_matricula->format('d/m/Y H:i') }}</td><td><x-badge :estado="$m->estado" /></td>
                 <td class="text-end">
                     <a href="{{ route('matriculas.show', $m) }}" class="btn btn-sm btn-outline-primary">Detalle</a>
-                    @if ($m->estado->value === 'confirmada')<a href="{{ route('matriculas.ficha', $m) }}" class="btn btn-sm btn-success"><i class="bi bi-file-earmark-pdf"></i> Ficha</a>@endif
+                    @if ($m->estado === EstadoMatricula::CONFIRMADA)<a href="{{ route('matriculas.ficha', $m) }}" class="btn btn-sm btn-success"><i class="bi bi-file-earmark-pdf"></i> Ficha</a>@endif
                 </td>
             </tr>
         @empty

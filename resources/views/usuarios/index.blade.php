@@ -7,7 +7,7 @@
 <div class="card shadow-sm">
     <div class="card-header bg-body">
         <form method="GET" class="row g-2">
-            <div class="col-md-8"><input type="search" name="buscar" value="{{ $buscar }}" class="form-control" placeholder="Buscar por nombre o correo" maxlength="100"></div>
+            <div class="col-md-8"><label for="buscar" class="visually-hidden">Buscar por nombre o correo</label><input type="search" id="buscar" name="buscar" value="{{ $buscar }}" class="form-control" placeholder="Buscar por nombre o correo" maxlength="100"></div>
             <div class="col-md-4 d-flex gap-2"><button class="btn btn-primary"><i class="bi bi-search"></i> Buscar</button>
                 <a href="{{ route('usuarios.index') }}" class="btn btn-outline-secondary">Limpiar</a></div>
         </form>

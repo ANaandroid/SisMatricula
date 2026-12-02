@@ -9,6 +9,7 @@ use App\Http\Requests\StoreMatriculaRequest;
 use App\Models\Configuracion;
 use App\Models\FichaNota;
 use App\Models\Matricula;
+use App\Services\FichaMatriculaService;
 use App\Services\MatriculaService;
 use App\Services\PagoService;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -187,11 +188,11 @@ class MatriculaController extends Controller
         return redirect()->route('matriculas.show', $matricula)->with('success', 'Se quitaron los cursos de repitencia pendientes de pago.');
     }
 
-    public function ficha(Matricula $matricula): Response|RedirectResponse
+    public function ficha(Matricula $matricula, FichaMatriculaService $fichas): Response|RedirectResponse
     {
         $this->authorize('view', $matricula);
         try {
-            $pdf = $this->servicio->generarFichaPdf($matricula);
+            $pdf = $fichas->generarPdf($matricula);
         } catch (ReglaNegocioException $e) {
             return back()->with('error', $e->getMessage());
         }

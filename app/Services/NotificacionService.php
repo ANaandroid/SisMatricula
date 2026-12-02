@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Mail\AvisoEstudiante;
 use App\Models\Estudiante;
+use Illuminate\Mail\Mailable;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
@@ -24,7 +25,7 @@ class NotificacionService
         }
 
         try {
-            Mail::to($correo)->send(new AvisoEstudiante($asunto, $estudiante->nombres, $lineas, $url, $boton, $nota));
+            self::enviar($correo, new AvisoEstudiante($asunto, $estudiante->nombres, $lineas, $url, $boton, $nota));
 
             return true;
         } catch (Throwable $e) {
@@ -32,6 +33,16 @@ class NotificacionService
 
             return false;
         }
+    }
+
+    /**
+     * B1: con CORREO_EN_COLA=true el correo se guarda en la cola y lo envía el cron de queue:work, así
+     * confirmar un pago no espera al servidor SMTP. Sin cola (valor por defecto) se envía en el momento.
+     */
+    public static function enviar(string $correo, Mailable $mensaje): void
+    {
+        $pendiente = Mail::to($correo);
+        config('matriculas.correo_en_cola') ? $pendiente->queue($mensaje) : $pendiente->send($mensaje);
     }
 
     /**
@@ -48,7 +59,7 @@ class NotificacionService
 
         if ($correoAnterior && filter_var($correoAnterior, FILTER_VALIDATE_EMAIL)) {
             try {
-                Mail::to($correoAnterior)->send(new AvisoEstudiante('Cambio en su cuenta', $estudiante->nombres, $lineas, null, null, $nota));
+                self::enviar($correoAnterior, new AvisoEstudiante('Cambio en su cuenta', $estudiante->nombres, $lineas, null, null, $nota));
             } catch (Throwable $e) {
                 Log::error('No se pudo avisar al correo anterior', ['estudiante' => $estudiante->id, 'error' => $e->getMessage()]);
             }

@@ -1,3 +1,4 @@
+@use('App\Enums\EstadoMatricula')
 <!doctype html>
 <html lang="es">
 <head>
@@ -27,7 +28,7 @@
     <div class="tarjeta">
         <header>IESTP «ESPINAR» · Verificación de ficha de matrícula</header>
         <div class="cuerpo">
-            @if ($matricula && $matricula->estado->value === 'confirmada')
+            @if ($matricula && $matricula->estado === EstadoMatricula::CONFIRMADA)
                 <p class="estado ok">✔ Ficha auténtica: matrícula confirmada</p>
                 <dl>
                     <dt>Estudiante</dt><dd>{{ $matricula->estudiante->nombreCompleto() }}</dd>

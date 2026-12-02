@@ -1,8 +1,9 @@
+@use('App\Enums\EstadoMatricula')
 @extends('layouts.panel')
 @section('page_title', 'Matrícula')
 @section('page_heading', 'Matrícula '.$matricula->periodo->nombre.' · '.$matricula->estudiante->nombreCompleto())
 @section('page_actions')
-    @if ($matricula->estado->value === 'confirmada' && auth()->user()->tieneRol('estudiante'))
+    @if ($matricula->estado === EstadoMatricula::CONFIRMADA && auth()->user()->tieneRol('estudiante'))
         <a href="{{ route('matriculas.ficha', $matricula) }}" class="btn btn-success"><i class="bi bi-file-earmark-pdf"></i> Descargar ficha de matrícula</a>
     @endif
 @stop
@@ -36,9 +37,9 @@
             </div>
         @endif
         @if ($matricula->observaciones)
-            <div class="alert alert-{{ $matricula->estado->value === 'observada' ? 'danger' : 'secondary' }} mt-3">
+            <div class="alert alert-{{ $matricula->estado === EstadoMatricula::OBSERVADA ? 'danger' : 'secondary' }} mt-3">
                 <strong>Observación:</strong> {{ $matricula->observaciones }}
-                @if ($matricula->estado->value === 'observada' && auth()->user()->tieneRol('estudiante'))
+                @if ($matricula->estado === EstadoMatricula::OBSERVADA && auth()->user()->tieneRol('estudiante'))
                     <form method="POST" action="{{ route('matriculas.subsanar', $matricula) }}" class="mt-2">@csrf @method('PATCH')
                         <button class="btn btn-sm btn-outline-danger">Ya subsané la observación</button></form>
                 @endif
@@ -91,7 +92,7 @@
                     @endif
                 </div>
             @endif
-            @if ($pendientes && $matricula->estado->value === 'pendiente' && auth()->user()->tieneRol('estudiante'))
+            @if ($pendientes && $matricula->estado === EstadoMatricula::PENDIENTE && auth()->user()->tieneRol('estudiante'))
                 <div class="card-footer bg-body"><a href="{{ route('pagos.create', $matricula) }}" class="btn btn-primary w-100"><i class="bi bi-upload"></i> Registrar pago (S/ {{ number_format(array_sum($pendientes), 2) }})</a></div>
             @endif
             @if (auth()->user()->tieneRol('estudiante') && ($puedeAgregar || $ampliacion))

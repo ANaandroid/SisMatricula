@@ -26,6 +26,9 @@ return [
     // A5 (Ley 29733): años que se conservan las imágenes de los vouchers tras cerrar su período.
     'conservar_vouchers_anios' => (int) env('CONSERVAR_VOUCHERS_ANIOS', 5),
 
+    // B1: enviar los correos por la cola (requiere el cron de «php artisan queue:work --stop-when-empty»).
+    'correo_en_cola' => (bool) env('CORREO_EN_COLA', false),
+
     // Respaldos automáticos (cron diario de «php artisan respaldo:crear»).
     'respaldos' => [
         'conservar' => (int) env('RESPALDO_CONSERVAR', 14),   // copias de cada tipo que quedan en el servidor

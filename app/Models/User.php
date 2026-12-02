@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\Rol;
 use App\Mail\AvisoEstudiante;
+use App\Services\NotificacionService;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -11,7 +12,6 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 
 class User extends Authenticatable
 {
@@ -37,7 +37,7 @@ class User extends Authenticatable
     public function sendPasswordResetNotification(#[\SensitiveParameter] $token): void
     {
         try {
-            Mail::to($this->email)->send(new AvisoEstudiante(
+            NotificacionService::enviar($this->email, new AvisoEstudiante(
                 'Restablecer contraseña',
                 $this->name,
                 ['Recibimos una solicitud para restablecer la contraseña de su cuenta.', 'El enlace vence en '.config('auth.passwords.users.expire').' minutos.'],

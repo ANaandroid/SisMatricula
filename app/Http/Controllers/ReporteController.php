@@ -9,6 +9,7 @@ use App\Models\Programa;
 use App\Services\AuditoriaService;
 use App\Services\ReporteService;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\Response;
@@ -18,11 +19,22 @@ class ReporteController extends Controller
 {
     public function __construct(private ReporteService $reportes) {}
 
-    public function matriculas(Request $request): Response
+    /** M9: filas máximas de un PDF (DomPDF en hosting compartido); para más, el CSV va por lotes. */
+    private const MAX_FILAS_PDF = 1500;
+
+    public function matriculas(Request $request): Response|RedirectResponse
     {
         $filtros = $this->filtrosMatriculas($request);
+        $pdf = $request->query('formato') === 'pdf';
+        if ($pdf) {
+            $total = $this->reportes->matriculas($filtros)->count();
+            if (empty($filtros['periodo_id']) || $total > self::MAX_FILAS_PDF) {
+                return redirect()->route('reportes.matriculas', $request->except('formato'))
+                    ->with('error', 'El PDF se genera por período y hasta '.self::MAX_FILAS_PDF.' filas ('.$total.' con este filtro). Elija un período o use «Exportar a Excel».');
+            }
+        }
         $datos = [
-            'matriculas' => $this->reportes->matriculas($filtros)->get(),
+            'matriculas' => $pdf ? $this->reportes->matriculas($filtros)->get() : $this->reportes->matriculas($filtros)->paginate(50)->withQueryString(),
             'resumen' => $this->reportes->resumenPorEstado($filtros),
             'filtros' => $filtros,
             'periodos' => Periodo::orderByDesc('fecha_inicio')->pluck('nombre', 'id'),
@@ -30,7 +42,7 @@ class ReporteController extends Controller
             'estados' => EstadoMatricula::options(),
         ];
 
-        if ($request->query('formato') === 'pdf') {
+        if ($pdf) {
             return Pdf::loadView('pdf.reporte_matriculas', $datos)->setPaper('a4', 'landscape')->download('reporte-matriculas.pdf');
         }
 
