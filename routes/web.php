@@ -27,13 +27,13 @@ Route::get('/verificar/{codigo}', VerificacionController::class)->middleware('th
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
-    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1')->name('login.attempt');
+    Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login')->name('login.attempt');
 
     // RF-26: recuperación de contraseña (rutas que usa la plantilla de AdminLTE)
     Route::get('/password/reset', [PasswordController::class, 'solicitar'])->name('password.request');
-    Route::post('/password/email', [PasswordController::class, 'enviarEnlace'])->middleware('throttle:3,1')->name('password.email');
+    Route::post('/password/email', [PasswordController::class, 'enviarEnlace'])->middleware('throttle:recuperar')->name('password.email');
     Route::get('/password/reset/{token}', [PasswordController::class, 'formulario'])->name('password.reset');
-    Route::post('/password/reset', [PasswordController::class, 'restablecer'])->middleware('throttle:5,1')->name('password.update');
+    Route::post('/password/reset', [PasswordController::class, 'restablecer'])->middleware('throttle:20,1')->name('password.update');
 });
 
 Route::middleware(['auth', 'activo'])->group(function () {

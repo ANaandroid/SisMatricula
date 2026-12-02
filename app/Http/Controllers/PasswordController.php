@@ -5,19 +5,18 @@ namespace App\Http\Controllers;
 use App\Http\Requests\CambiarPasswordRequest;
 use App\Models\User;
 use App\Services\AuditoriaService;
+use App\Services\SesionService;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password as ReglaPassword;
 use Illuminate\View\View;
 
 /** RF-26: cambio de contraseña (usuario autenticado) y recuperación por correo. */
 class PasswordController extends Controller
 {
-    public function __construct(private AuditoriaService $auditoria) {}
+    public function __construct(private AuditoriaService $auditoria, private SesionService $sesiones) {}
 
     // ---- Mi cuenta ----
 
@@ -29,8 +28,8 @@ class PasswordController extends Controller
     public function cambiar(CambiarPasswordRequest $request): RedirectResponse
     {
         $usuario = $request->user();
-        $usuario->forceFill(['password' => $request->input('password'), 'remember_token' => Str::random(60)])->save();
-        $this->cerrarSesiones($usuario, $request->session()->getId());
+        $usuario->forceFill(['password' => $request->input('password')])->save();
+        $this->sesiones->cerrar($usuario, $request->session()->getId());
         $this->auditoria->registrar('cambiar_password', $usuario, null, $usuario);
 
         return back()->with('success', 'Su contraseña fue actualizada. Se cerró la sesión en sus otros dispositivos.');
@@ -75,8 +74,8 @@ class PasswordController extends Controller
         $estado = Password::broker()->reset(
             $request->only('email', 'password', 'password_confirmation', 'token'),
             function (User $usuario, string $password) {
-                $usuario->forceFill(['password' => $password, 'remember_token' => Str::random(60)])->save();
-                $this->cerrarSesiones($usuario); // quien tenía la cuenta abierta pierde el acceso
+                $usuario->forceFill(['password' => $password])->save();
+                $this->sesiones->cerrar($usuario); // quien tenía la cuenta abierta pierde el acceso
                 event(new PasswordReset($usuario));
                 $this->auditoria->registrar('restablecer_password', $usuario, null, $usuario);
             }
@@ -85,18 +84,5 @@ class PasswordController extends Controller
         return $estado === Password::PASSWORD_RESET
             ? redirect()->route('login')->with('status', 'Su contraseña fue restablecida. Ya puede iniciar sesión.')
             : back()->withInput($request->only('email'))->withErrors(['email' => 'El enlace no es válido o ya venció. Solicite uno nuevo.']);
-    }
-
-    /** Cierra las sesiones del usuario guardadas en la base de datos, salvo la indicada. */
-    private function cerrarSesiones(User $usuario, ?string $excepto = null): void
-    {
-        if (config('session.driver') !== 'database') {
-            return;
-        }
-        DB::connection(config('session.connection'))
-            ->table(config('session.table', 'sessions'))
-            ->where('user_id', $usuario->id)
-            ->when($excepto, fn ($q, $id) => $q->where('id', '!=', $id))
-            ->delete();
     }
 }

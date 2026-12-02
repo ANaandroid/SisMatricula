@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\CursoRequest;
 use App\Models\Curso;
 use App\Models\Programa;
+use App\Services\AuditoriaService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -30,7 +31,8 @@ class CursoController extends Controller
 
     public function store(CursoRequest $request): RedirectResponse
     {
-        Curso::create($request->validated() + ['estado' => $request->boolean('estado')]);
+        $curso = Curso::create($request->validated() + ['estado' => $request->boolean('estado')]);
+        app(AuditoriaService::class)->registrar('crear_curso', $curso, $curso->nombre);
 
         return redirect()->route('cursos.index')->with('success', 'Curso registrado.');
     }
@@ -43,6 +45,7 @@ class CursoController extends Controller
     public function update(CursoRequest $request, Curso $curso): RedirectResponse
     {
         $curso->update($request->validated() + ['estado' => $request->boolean('estado')]);
+        app(AuditoriaService::class)->registrarCambios('actualizar_curso', $curso);
 
         return redirect()->route('cursos.index')->with('success', 'Curso actualizado.');
     }
@@ -52,6 +55,7 @@ class CursoController extends Controller
         if ($curso->detalles()->exists() || $curso->notas()->exists()) {
             return back()->with('error', 'El curso tiene matrículas o notas; desactívelo en lugar de eliminarlo.');
         }
+        app(AuditoriaService::class)->registrar('eliminar_curso', $curso, $curso->nombre);
         $curso->delete();
 
         return back()->with('success', 'Curso eliminado.');

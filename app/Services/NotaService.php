@@ -29,10 +29,15 @@ class NotaService
         }
 
         return DB::transaction(function () use ($estudiante, $curso, $periodo, $valor) {
-            $nota = Nota::updateOrCreate(
-                ['estudiante_id' => $estudiante->id, 'curso_id' => $curso->id, 'periodo_id' => $periodo->id],
-                ['nota' => $valor, 'estado' => self::estadoPara($valor)],
-            );
+            $nota = Nota::firstOrNew(['estudiante_id' => $estudiante->id, 'curso_id' => $curso->id, 'periodo_id' => $periodo->id]);
+            $anterior = $nota->exists ? (string) $nota->nota : null;
+            $nota->fill(['nota' => $valor, 'estado' => self::estadoPara($valor)])->save();
+
+            // A4: toda nota registrada o corregida queda en la auditoría (puede retirar al estudiante por RB-11).
+            if ($anterior === null || (float) $anterior !== (float) $valor) {
+                $this->auditoria->registrar($anterior === null ? 'registrar_nota' : 'corregir_nota', $nota,
+                    $curso->nombre.' · '.$periodo->nombre.' · '.($anterior === null ? '' : $anterior.' → ').$valor);
+            }
             $this->recalcularCondicion($estudiante);
 
             return $nota;

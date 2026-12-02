@@ -33,4 +33,25 @@ class NotificacionService
             return false;
         }
     }
+
+    /**
+     * A4: aviso de seguridad cuando el personal cambia el correo o la contraseña del estudiante.
+     * Si cambió el correo, el aviso también va a la dirección anterior (así el dueño se entera).
+     *
+     * @param  list<string>  $cambios
+     */
+    public function avisarCambioDeCuenta(Estudiante $estudiante, array $cambios, ?string $correoAnterior = null): void
+    {
+        $lineas = ['Secretaría Académica actualizó los datos de acceso de su cuenta: '.implode(' y ', $cambios).'.'];
+        $nota = 'Si usted no lo solicitó, acérquese de inmediato a Secretaría Académica.';
+        $this->avisar($estudiante, 'Cambio en su cuenta', $lineas, route('login'), 'Ingresar al sistema', $nota);
+
+        if ($correoAnterior && filter_var($correoAnterior, FILTER_VALIDATE_EMAIL)) {
+            try {
+                Mail::to($correoAnterior)->send(new AvisoEstudiante('Cambio en su cuenta', $estudiante->nombres, $lineas, null, null, $nota));
+            } catch (Throwable $e) {
+                Log::error('No se pudo avisar al correo anterior', ['estudiante' => $estudiante->id, 'error' => $e->getMessage()]);
+            }
+        }
+    }
 }

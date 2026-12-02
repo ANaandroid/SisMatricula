@@ -16,6 +16,13 @@ return [
     'nota_minima_aprobatoria' => 13,
     'max_desaprobados_pendientes' => 4,
 
+    // RF-23: clave del código de verificación de las fichas. Si se deja vacía se usa APP_KEY
+    // (como hasta ahora). Fijarla permite rotar APP_KEY sin invalidar las fichas ya impresas.
+    'ficha_hmac_key' => env('FICHA_HMAC_KEY'),
+
+    // C1: el DemoSeeder solo corre en producción si se permite explícitamente (sistema de demostración).
+    'demo_permitida' => (bool) env('DEMO_PERMITIDA', false),
+
     // Respaldos automáticos (cron diario de «php artisan respaldo:crear»).
     'respaldos' => [
         'conservar' => (int) env('RESPALDO_CONSERVAR', 14),   // copias de cada tipo que quedan en el servidor

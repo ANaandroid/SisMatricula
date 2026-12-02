@@ -4,12 +4,16 @@ namespace App\Providers;
 
 use App\Enums\Rol;
 use App\Models\User;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\Request;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 
 class AppServiceProvider extends ServiceProvider
@@ -19,6 +23,13 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Paginator::useBootstrapFive();
+
+        // M3: límites por IP holgados (laboratorios detrás de una sola IP); el bloqueo fino es por cuenta (AuthController).
+        RateLimiter::for('login', fn (Request $request) => Limit::perMinute(30)->by($request->ip()));
+        RateLimiter::for('recuperar', fn (Request $request) => [
+            Limit::perMinute(10)->by($request->ip()),
+            Limit::perHour(3)->by('recuperar:'.Str::lower((string) $request->input('email'))),
+        ]);
 
         // RF-26: una sola política de contraseñas para altas, cambios y recuperación.
         Password::defaults(fn () => Password::min(8)->letters()->numbers());

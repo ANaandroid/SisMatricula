@@ -23,4 +23,51 @@ class AuditoriaService
             'detalle' => $detalle,
         ]);
     }
+
+    /** Campos que nunca se escriben en la auditoría (solo se indica que cambiaron). */
+    private const SENSIBLES = ['password', 'remember_token'];
+
+    private const IGNORADOS = ['updated_at', 'created_at'];
+
+    /**
+     * Resumen legible de lo que cambió en el último save(): «rol: tesoreria → admin; contraseña cambiada».
+     * Null si no cambió nada relevante.
+     */
+    public function cambios(Model $modelo): ?string
+    {
+        $anterior = $modelo->getPrevious();
+        $partes = [];
+        foreach (array_keys($modelo->getChanges()) as $campo) {
+            if (in_array($campo, self::IGNORADOS, true)) {
+                continue;
+            }
+            if (in_array($campo, self::SENSIBLES, true)) {
+                $partes[] = $campo === 'password' ? 'contraseña cambiada' : null;
+
+                continue;
+            }
+            $partes[] = $campo.': '.$this->texto($anterior[$campo] ?? null).' → '.$this->texto($modelo->getRawOriginal($campo));
+        }
+        $partes = array_values(array_filter($partes));
+
+        return $partes === [] ? null : implode('; ', $partes);
+    }
+
+    /** Registra la acción solo si hubo cambios relevantes. */
+    public function registrarCambios(string $accion, Model $modelo): void
+    {
+        if ($detalle = $this->cambios($modelo)) {
+            $this->registrar($accion, $modelo, $detalle);
+        }
+    }
+
+    private function texto(mixed $valor): string
+    {
+        return match (true) {
+            $valor === null || $valor === '' => '—',
+            $valor instanceof \BackedEnum => (string) $valor->value,
+            is_bool($valor) => $valor ? 'sí' : 'no',
+            default => mb_strimwidth((string) $valor, 0, 80, '…'),
+        };
+    }
 }

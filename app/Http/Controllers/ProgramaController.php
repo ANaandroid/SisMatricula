@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\ProgramaRequest;
 use App\Models\Programa;
+use App\Services\AuditoriaService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\View\View;
 
@@ -22,7 +23,8 @@ class ProgramaController extends Controller
 
     public function store(ProgramaRequest $request): RedirectResponse
     {
-        Programa::create($request->validated() + ['estado' => $request->boolean('estado')]);
+        $programa = Programa::create($request->validated() + ['estado' => $request->boolean('estado')]);
+        app(AuditoriaService::class)->registrar('crear_programa', $programa, $programa->nombre);
 
         return redirect()->route('programas.index')->with('success', 'Programa registrado.');
     }
@@ -35,6 +37,7 @@ class ProgramaController extends Controller
     public function update(ProgramaRequest $request, Programa $programa): RedirectResponse
     {
         $programa->update($request->validated() + ['estado' => $request->boolean('estado')]);
+        app(AuditoriaService::class)->registrarCambios('actualizar_programa', $programa);
 
         return redirect()->route('programas.index')->with('success', 'Programa actualizado.');
     }
@@ -44,6 +47,7 @@ class ProgramaController extends Controller
         if ($programa->estudiantes()->exists() || $programa->cursos()->exists()) {
             return back()->with('error', 'No se elimina un programa con estudiantes o cursos (RF-05). Puede desactivarlo.');
         }
+        app(AuditoriaService::class)->registrar('eliminar_programa', $programa, $programa->nombre);
         $programa->delete();
 
         return back()->with('success', 'Programa eliminado.');

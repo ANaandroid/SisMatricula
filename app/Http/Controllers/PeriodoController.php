@@ -6,6 +6,7 @@ use App\Enums\EstadoPeriodo;
 use App\Exceptions\ReglaNegocioException;
 use App\Http\Requests\PeriodoRequest;
 use App\Models\Periodo;
+use App\Services\AuditoriaService;
 use App\Services\PeriodoService;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
@@ -26,7 +27,8 @@ class PeriodoController extends Controller
 
     public function store(PeriodoRequest $request): RedirectResponse
     {
-        Periodo::create($request->validated() + ['estado' => EstadoPeriodo::INACTIVO]);
+        $periodo = Periodo::create($request->validated() + ['estado' => EstadoPeriodo::INACTIVO]);
+        app(AuditoriaService::class)->registrar('crear_periodo', $periodo, $periodo->nombre);
 
         return redirect()->route('periodos.index')->with('success', 'Período registrado.');
     }
@@ -39,6 +41,7 @@ class PeriodoController extends Controller
     public function update(PeriodoRequest $request, Periodo $periodo): RedirectResponse
     {
         $periodo->update($request->validated());
+        app(AuditoriaService::class)->registrarCambios('actualizar_periodo', $periodo);
 
         return redirect()->route('periodos.index')->with('success', 'Período actualizado.');
     }
@@ -53,6 +56,7 @@ class PeriodoController extends Controller
         }
         try {
             $periodo->delete();
+            app(AuditoriaService::class)->registrar('eliminar_periodo', $periodo, $periodo->nombre);
         } catch (QueryException) {
             return back()->with('error', 'No se puede eliminar un período con matrículas, pagos o notas.');
         }

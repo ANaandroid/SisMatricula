@@ -30,6 +30,13 @@ class DemoSeeder extends Seeder
 
     public function run(): void
     {
+        // C1: las cuentas demo tienen contraseña pública. En producción solo con DEMO_PERMITIDA=true.
+        if (app()->isProduction() && ! config('matriculas.demo_permitida')) {
+            $this->command?->error('DemoSeeder bloqueado en producción: defina DEMO_PERMITIDA=true solo si el sistema es una demostración.');
+
+            return;
+        }
+
         foreach ([[Rol::ADMIN, 'Administrador Demo', 'admin@iestp.test'], [Rol::SECRETARIA, 'Secretaría Académica Demo', 'secretaria@iestp.test'], [Rol::TESORERIA, 'Tesorería Demo', 'tesoreria@iestp.test']] as [$rol, $nombre, $correo]) {
             User::updateOrCreate(['email' => $correo], ['name' => $nombre, 'password' => self::CLAVE, 'role' => $rol, 'estado' => true]);
         }

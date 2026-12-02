@@ -443,7 +443,7 @@ class MatriculaService
     /** RF-23: código de verificación de la ficha (no se puede adivinar sin la APP_KEY). */
     public static function codigoVerificacion(Matricula $matricula): string
     {
-        $firma = strtoupper(substr(hash_hmac('sha256', 'matricula:'.$matricula->id, (string) config('app.key')), 0, 10));
+        $firma = strtoupper(substr(hash_hmac('sha256', 'matricula:'.$matricula->id, (string) (config('matriculas.ficha_hmac_key') ?: config('app.key'))), 0, 10));
 
         return str_pad((string) $matricula->id, 6, '0', STR_PAD_LEFT).'-'.$firma;
     }
