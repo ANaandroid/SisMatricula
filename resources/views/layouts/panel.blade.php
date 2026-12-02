@@ -22,7 +22,7 @@
 @section('footer')
     <div class="d-flex justify-content-between flex-wrap gap-2">
         <span>Sistema de Gestión de Matrículas · IESTP-ESPINAR</span>
-        <span class="text-muted">Laravel 12 · AdminLTE 4</span>
+        <span class="text-muted"><a href="{{ route('privacidad') }}" class="link-secondary">Aviso de privacidad</a> · Laravel 12 · AdminLTE 4</span>
     </div>
 @stop
 

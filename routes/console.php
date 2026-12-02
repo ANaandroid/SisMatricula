@@ -1,10 +1,14 @@
 <?php
 
+use App\Enums\EstadoPeriodo;
+use App\Models\Pago;
+use App\Services\AuditoriaService;
 use App\Services\RespaldoService;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
@@ -50,3 +54,23 @@ Artisan::command('respaldo:crear {--sin-archivos : Solo la base de datos} {--sin
         return 1;
     }
 })->purpose('Respalda la base de datos y los archivos privados');
+
+// A5 (Ley 29733): borra las imágenes de vouchers de períodos cerrados hace más de N años (los montos y estados se conservan).
+// El pago conserva la ruta: el enlace «voucher» responde 404 una vez borrado el archivo.
+Artisan::command('privacidad:purgar-vouchers {--simular : Solo muestra cuántos se borrarían}', function (AuditoriaService $auditoria) {
+    $anios = config('matriculas.conservar_vouchers_anios');
+    $pagos = Pago::query()
+        ->whereHas('periodo', fn ($q) => $q->where('estado', EstadoPeriodo::CERRADO->value)->where('fecha_fin', '<', now()->subYears($anios)))
+        ->get(['id', 'comprobante']);
+    $rutas = $pagos->pluck('comprobante')->unique()->filter(fn ($r) => Storage::disk('local')->exists($r))->values();
+    if ($this->option('simular')) {
+        $this->info($rutas->count().' voucher(s) de '.$pagos->count().' pago(s) superan '.$anios.' años.');
+
+        return;
+    }
+    $rutas->each(fn ($r) => Storage::disk('local')->delete($r));
+    if ($rutas->isNotEmpty()) {
+        $auditoria->registrar('purgar_vouchers', 'Pago', $rutas->count().' voucher(s) de más de '.$anios.' años');
+    }
+    $this->info('Borrados '.$rutas->count().' voucher(s).');
+})->purpose('Elimina los vouchers que superan el plazo de conservación');

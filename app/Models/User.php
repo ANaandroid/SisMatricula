@@ -29,6 +29,7 @@ class User extends Authenticatable
             'password' => 'hashed',
             'role' => Rol::class,
             'estado' => 'boolean',
+            'asistente_consentido_at' => 'datetime',
         ];
     }
 

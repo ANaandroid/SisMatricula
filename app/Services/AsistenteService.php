@@ -34,10 +34,17 @@ class AsistenteService
         }
 
         $claveLimite = 'asistente:'.$estudiante->id.':'.now()->format('Ymd');
-        // Contador atómico: varias pestañas a la vez no pueden pasarse del límite diario.
+        // Contadores atómicos: varias pestañas a la vez no pueden pasarse del límite diario.
         Cache::add($claveLimite, 0, now()->endOfDay());
         if ((int) Cache::increment($claveLimite) > $config['limite_diario']) {
             throw new ReglaNegocioException('Alcanzó el límite de '.$config['limite_diario'].' preguntas por hoy. Vuelva mañana o consulte en Secretaría.');
+        }
+        // M4: límite diario de TODO el instituto, por debajo del cupo gratuito de Gemini, para que uno o dos
+        // estudiantes no dejen el asistente sin servicio para los demás.
+        $claveGlobal = 'asistente:global:'.now()->format('Ymd');
+        Cache::add($claveGlobal, 0, now()->endOfDay());
+        if ((int) Cache::increment($claveGlobal) > $config['limite_global']) {
+            throw new ReglaNegocioException('El asistente alcanzó su límite de consultas de hoy. Vuelva mañana o consulte en Secretaría Académica.');
         }
 
         $contents = [];
@@ -50,6 +57,9 @@ class AsistenteService
 
         $respuesta = null;
         foreach ($config['modelos'] as $modelo) {
+            if (Cache::has('asistente:agotado:'.$modelo)) {
+                continue; // M4: ya respondió 429; no se gasta otra llamada hasta que pase la espera
+            }
             try {
                 $respuesta = Http::timeout($config['timeout'])
                     ->withHeaders(['x-goog-api-key' => $config['key']])
@@ -68,6 +78,9 @@ class AsistenteService
                 break;
             }
             Log::warning('Asistente: Gemini respondió con error', ['modelo' => $modelo, 'status' => $respuesta->status(), 'body' => mb_substr($respuesta->body(), 0, 300)]);
+            if ($respuesta->status() === 429) {
+                Cache::put('asistente:agotado:'.$modelo, true, now()->addMinutes($config['espera_cupo_minutos']));
+            }
             if ($respuesta->clientError() && ! in_array($respuesta->status(), [404, 429], true)) {
                 break; // 400/401/403: el siguiente modelo fallaría igual (clave o petición inválida)
             }
@@ -149,12 +162,14 @@ class AsistenteService
             return implode("\n", $lineas);
         }
 
+        // A5: minimización. No se envía el texto libre de observaciones ni motivos (lo escribe el personal y
+        // puede contener datos personales): solo se indica que existe y dónde verlo.
         $lineas[] = '- Matrícula '.$periodo->nombre.': estado «'.$matricula->estado->label().'», ciclo '.$matricula->ciclo.'.'
-            .($matricula->observaciones ? ' Observación/motivo: '.$matricula->observaciones : '');
+            .($matricula->observaciones ? ' Tiene una observación o motivo registrado por la institución: el estudiante lo ve en el detalle de su matrícula.' : '');
         $lineas[] = '- Cursos: '.$matricula->detalles->map(fn ($d) => $d->curso->nombre.' ('.$d->tipo->label().($d->pendiente_pago ? ', agregado y pendiente de pago' : '').')')->implode('; ');
         $montos = app(MatriculaService::class)->montosRequeridos($matricula);
         $lineas[] = '- Montos de esta matrícula: '.collect($montos)->map(fn ($m, $t) => TipoPago::from($t)->label().' S/ '.number_format($m, 2))->implode('; ').' · total S/ '.number_format(array_sum($montos), 2);
-        $lineas[] = '- Pagos: '.($matricula->pagos->isEmpty() ? 'ninguno registrado' : $matricula->pagos->map(fn ($p) => $p->tipo->label().' S/ '.number_format((float) $p->monto, 2).' op. '.$p->n_operacion.' → '.$p->estado->value.($p->estado === EstadoPago::RECHAZADO && $p->motivo_rechazo ? ' (motivo: '.$p->motivo_rechazo.')' : ''))->implode('; '));
+        $lineas[] = '- Pagos: '.($matricula->pagos->isEmpty() ? 'ninguno registrado' : $matricula->pagos->map(fn ($p) => $p->tipo->label().' S/ '.number_format((float) $p->monto, 2).' → '.$p->estado->value.($p->estado === EstadoPago::RECHAZADO ? ' (el motivo figura en «Mis pagos»)' : ''))->implode('; '));
 
         return implode("\n", $lineas);
     }

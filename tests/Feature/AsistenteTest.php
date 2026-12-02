@@ -21,6 +21,8 @@ class AsistenteTest extends TestCase
     {
         parent::setUp();
         config(['services.gemini.key' => 'clave-de-prueba', 'services.gemini.modelos' => ['gemini-test', 'gemini-respaldo']]);
+        // Los usuarios de estas pruebas ya aceptaron el uso del asistente (A5); el consentimiento se prueba aparte.
+        User::creating(fn (User $u) => $u->asistente_consentido_at ??= now());
     }
 
     public function test_responde_con_los_datos_del_estudiante_y_sin_datos_sensibles(): void
@@ -86,5 +88,45 @@ class AsistenteTest extends TestCase
     {
         $this->actingAs(User::factory()->rol(Rol::TESORERIA)->create())->get('/asistente')->assertForbidden();
         $this->postJson('/asistente', ['pregunta' => 'Hola'])->assertForbidden();
+    }
+
+    /** A5: sin consentimiento no se envía nada a Gemini; el estudiante puede aceptarlo y retirarlo. */
+    public function test_el_asistente_exige_consentimiento_y_se_puede_retirar(): void
+    {
+        Http::fake();
+        $est = Estudiante::factory()->create(['programa_id' => Programa::factory()->create()->id]);
+        $est->user->forceFill(['asistente_consentido_at' => null])->save();
+
+        $this->actingAs($est->user)->get('/asistente')->assertSee('Antes de usar el asistente')->assertSee('Google Gemini');
+        $this->postJson('/asistente', ['pregunta' => 'Hola'])->assertForbidden();
+        Http::assertNothingSent();
+
+        $this->post('/asistente/consentimiento', [])->assertSessionHasErrors('acepto');
+        $this->post('/asistente/consentimiento', ['acepto' => '1'])->assertRedirect('/asistente');
+        $this->assertNotNull($est->user->refresh()->asistente_consentido_at);
+        $this->assertDatabaseHas('auditoria', ['accion' => 'consentir_asistente']);
+
+        $this->delete('/asistente/consentimiento')->assertRedirect('/asistente');
+        $this->assertNull($est->user->refresh()->asistente_consentido_at);
+    }
+
+    /** M4: límite global del instituto y modelo agotado que no se reintenta. */
+    public function test_limite_global_y_modelo_agotado(): void
+    {
+        config(['services.gemini.limite_global' => 1]);
+        Http::fake([
+            '*/models/gemini-test:*' => Http::response(['error' => ['code' => 429]], 429),
+            '*/models/gemini-respaldo:*' => Http::response(['candidates' => [['content' => ['parts' => [['text' => 'ok']]]]]]),
+        ]);
+        $a = Estudiante::factory()->create(['programa_id' => Programa::factory()->create()->id]);
+        $b = Estudiante::factory()->create(['programa_id' => $a->programa_id]);
+
+        $this->actingAs($a->user)->postJson('/asistente', ['pregunta' => 'Hola'])->assertOk();
+        $this->actingAs($b->user)->postJson('/asistente', ['pregunta' => 'Hola'])->assertStatus(503)
+            ->assertJsonPath('error', 'El asistente alcanzó su límite de consultas de hoy. Vuelva mañana o consulte en Secretaría Académica.');
+
+        config(['services.gemini.limite_global' => 10]);
+        $this->postJson('/asistente', ['pregunta' => 'Otra'])->assertOk();
+        Http::assertSentCount(3); // test(429) + respaldo, luego solo respaldo: el agotado no se reintenta
     }
 }

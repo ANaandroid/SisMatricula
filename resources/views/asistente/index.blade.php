@@ -5,6 +5,33 @@
 @section('page_content')
 <div class="row justify-content-center">
     <div class="col-xl-8">
+    @unless ($consentido)
+        {{-- A5 (Ley 29733): consentimiento previo, informado, expreso e inequívoco --}}
+        <div class="card shadow-sm">
+            <div class="card-header bg-body"><i class="bi bi-shield-check me-1"></i> Antes de usar el asistente</div>
+            <div class="card-body">
+                <p>El asistente responde con inteligencia artificial de <b>Google Gemini</b> (Google LLC, servidores fuera del Perú). Para responderle, el sistema le envía:</p>
+                <ul class="small">
+                    <li>su nombre, programa, ciclo y condición (ingresante o regular);</li>
+                    <li>sus cursos desaprobados y los cursos de su matrícula;</li>
+                    <li>el estado y los montos de sus pagos;</li>
+                    <li>las preguntas que usted escriba.</li>
+                </ul>
+                <p class="small mb-2"><b>No se envían</b> su DNI, correo, teléfono, N.° de operación ni las observaciones escritas por el personal.
+                    Google puede conservar y usar las consultas según sus condiciones de servicio. Usar el asistente es <b>opcional</b>: todos los trámites se hacen igual sin él, y puede retirar su consentimiento cuando quiera.</p>
+                <p class="small">Más información en el <a href="{{ route('privacidad') }}" target="_blank" rel="noopener">aviso de privacidad</a>.</p>
+                <form method="POST" action="{{ route('asistente.consentir') }}">
+                    @csrf
+                    <div class="form-check mb-3">
+                        <input class="form-check-input @error('acepto') is-invalid @enderror" type="checkbox" name="acepto" value="1" id="acepto" required>
+                        <label class="form-check-label" for="acepto">Acepto que mis datos indicados arriba se envíen a Google Gemini para responder mis preguntas.</label>
+                        @error('acepto')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                    </div>
+                    <button class="btn btn-primary"><i class="bi bi-chat-dots"></i> Aceptar y usar el asistente</button>
+                </form>
+            </div>
+        </div>
+    @else
         <div class="card shadow-sm">
             <div class="card-header bg-body d-flex justify-content-between align-items-center">
                 <span><i class="bi bi-robot me-1"></i> Pregunte sobre su matrícula y sus pagos</span>
@@ -27,7 +54,12 @@
                 <button class="btn btn-primary" id="enviar"><i class="bi bi-send"></i><span class="visually-hidden">Enviar</span></button>
             </form>
         </div>
-        <p class="small text-muted mt-2"><i class="bi bi-info-circle"></i> Respuestas generadas con IA (Google Gemini) a partir de sus datos en el sistema; pueden contener errores. Ante dudas, consulte en Secretaría Académica o Tesorería. No se envían su DNI, correo ni teléfono.</p>
+        <div class="small text-muted mt-2 d-flex justify-content-between flex-wrap gap-2">
+            <span><i class="bi bi-info-circle"></i> Respuestas generadas con IA (Google Gemini); pueden contener errores. Ante dudas, consulte en Secretaría Académica o Tesorería.</span>
+            <form method="POST" action="{{ route('asistente.revocar') }}" onsubmit="return confirm('¿Retirar su consentimiento? El asistente dejará de enviar sus datos.')">@csrf @method('DELETE')
+                <button class="btn btn-link btn-sm p-0 text-muted">Retirar mi consentimiento</button></form>
+        </div>
+    @endunless
     </div>
 </div>
 @stop
@@ -43,6 +75,7 @@
 @endpush
 
 @push('js')
+@if ($consentido)
 <script>
 (() => {
     const chat = document.getElementById('chat'), form = document.getElementById('form'), input = document.getElementById('pregunta'), btn = document.getElementById('enviar');
@@ -90,4 +123,5 @@
     });
 })();
 </script>
+@endif
 @endpush

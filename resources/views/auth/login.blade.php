@@ -91,6 +91,7 @@
                     </button>
                 </div>
             </form>
+            <p class="small text-body-secondary text-center mt-3 mb-0">Al ingresar, sus datos se tratan según el <a href="{{ route('privacidad') }}">aviso de privacidad</a> (Ley 29733).</p>
 
             <p class="text-center text-body-secondary small mt-4 mb-0">
                 ¿Aún no tienes cuenta? Solicítala en Secretaría Académica.

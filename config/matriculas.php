@@ -23,6 +23,9 @@ return [
     // C1: el DemoSeeder solo corre en producción si se permite explícitamente (sistema de demostración).
     'demo_permitida' => (bool) env('DEMO_PERMITIDA', false),
 
+    // A5 (Ley 29733): años que se conservan las imágenes de los vouchers tras cerrar su período.
+    'conservar_vouchers_anios' => (int) env('CONSERVAR_VOUCHERS_ANIOS', 5),
+
     // Respaldos automáticos (cron diario de «php artisan respaldo:crear»).
     'respaldos' => [
         'conservar' => (int) env('RESPALDO_CONSERVAR', 14),   // copias de cada tipo que quedan en el servidor

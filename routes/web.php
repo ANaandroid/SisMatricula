@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\Route;
 Route::redirect('/', '/dashboard');
 
 // Públicas
+Route::view('/privacidad', 'privacidad')->name('privacidad'); // A5: aviso de privacidad (Ley 29733)
 Route::get('/verificar/{codigo}', VerificacionController::class)->middleware('throttle:30,1')->where('codigo', '[0-9A-Za-z\-]{8,30}')->name('verificar');
 
 Route::middleware('guest')->group(function () {
@@ -68,6 +69,8 @@ Route::middleware(['auth', 'activo'])->group(function () {
         Route::get('/asistente', [AsistenteController::class, 'index'])->name('asistente');
         Route::post('/asistente', [AsistenteController::class, 'preguntar'])->middleware('throttle:10,1')->name('asistente.preguntar');
         Route::delete('/asistente', [AsistenteController::class, 'reiniciar'])->name('asistente.reiniciar');
+        Route::post('/asistente/consentimiento', [AsistenteController::class, 'consentir'])->name('asistente.consentir');
+        Route::delete('/asistente/consentimiento', [AsistenteController::class, 'revocar'])->name('asistente.revocar');
     });
 
     // Tesorería
