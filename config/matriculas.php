@@ -15,4 +15,11 @@ return [
     ],
     'nota_minima_aprobatoria' => 13,
     'max_desaprobados_pendientes' => 4,
+
+    // Respaldos automáticos (cron diario de «php artisan respaldo:crear»).
+    'respaldos' => [
+        'conservar' => (int) env('RESPALDO_CONSERVAR', 14),   // copias de cada tipo que quedan en el servidor
+        'correo' => env('RESPALDO_CORREO'),                    // copia fuera del servidor (vacío = no se envía)
+        'correo_max_mb' => (int) env('RESPALDO_CORREO_MAX_MB', 15),
+    ],
 ];

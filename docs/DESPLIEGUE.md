@@ -120,3 +120,24 @@ php artisan view:cache
 
 - Cambia las contraseñas de las cuentas demo o vuelve a crear la base sin `DemoSeeder`.
 - Para actualizar el código: sube los archivos nuevos y ejecuta `php artisan migrate --force` y `php artisan optimize:clear`.
+
+## Respaldos automáticos
+
+`php artisan respaldo:crear` genera en `storage/app/respaldos/`:
+
+- `bd-AAAAMMDD-HHMMSS.sql.gz`: toda la base de datos (sin sesiones ni caché). El volcado se hace en PHP, sin depender de `mysqldump`.
+- `archivos-AAAAMMDD-HHMMSS.zip`: vouchers y QR (`storage/app/private`).
+
+Conserva las últimas `RESPALDO_CONSERVAR` copias de cada tipo (14 por defecto). Si `RESPALDO_CORREO` tiene un correo, envía ahí la copia de la base de datos (hasta `RESPALDO_CORREO_MAX_MB`), así queda una copia fuera del servidor.
+
+**Cron diario (Webuzo → Cron Jobs, por ejemplo a las 03:00):**
+
+```
+0 3 * * * cd /home/USUARIO/sismatricula && /usr/local/apps/php83/bin/php artisan respaldo:crear >> storage/logs/respaldos.log 2>&1
+```
+
+**Restaurar la base de datos:** phpMyAdmin → la base de datos → **Importar** → elegir el `.sql.gz` → Continuar. El archivo borra y vuelve a crear cada tabla.
+
+**Restaurar los vouchers:** extraer `archivos-….zip` dentro de `storage/app/private/`.
+
+Una vez al mes, descargar también el último `archivos-….zip` a un lugar seguro: por su tamaño, no se envía por correo.
