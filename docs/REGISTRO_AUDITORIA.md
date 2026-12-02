@@ -208,8 +208,24 @@ El zip de la act. 6 se eliminó porque su contenido quedó dentro de la act. 7. 
 
 ## 11. Documentos relacionados
 
-- `plan-mejoras.md`: bitácora detallada por actualización (§0 a §18).
+- `plan-mejoras.md`: bitácora detallada por actualización (§0 a §19).
 - `contexto-proyecto.md`: contexto y requerimientos del proyecto.
 - `ESTRUCTURA_PROYECTO.md`: estructura del código.
 - `sistema-matriculas/README.md` y `sistema-matriculas/docs/`: instalación y despliegue.
 - Informe técnico v1.4 (APA), Capítulos V a VII y Anexos: evidencias, pruebas y trazabilidad.
+
+---
+
+## 12. Actividades del 2026-12-02 (noche): integración y Sistema Académico
+
+| # | Actividad | Resultado / evidencia |
+|---|---|---|
+| 1 | **Fase 0 — API v1 en SisMatricula** (RF-29 catálogos y matriculados, RF-30 actas de notas) con Laravel Sanctum, clientes de API con habilidades, actas todo-o-nada e idempotentes, aviso de cursos sin notas al cerrar período | Commit `1ee5029` (en GitHub). 105 pruebas / 570 aserciones. `docs/API.md`. Probado con `curl` sobre la BD demo |
+| 2 | Paquete de la actualización 8 para el servidor (incluye `vendor/` por Sanctum) | `despliegue/sismatricula-actualizacion-8.zip`, SHA-256 `6e4a9c6bb764346180b46940437580f1ee630a50e6963611af0704af1d257dc1`. **Aún no subido al servidor**; pasos en `plan-mejoras.md` §19 |
+| 3 | **Fase 1 — Sistema Académico** (proyecto nuevo `sistema-academico/`): login, roles admin / jefe académico / docente, registro de docentes con enlace para crear contraseña, usuarios, auditoría, comando `academico:admin` | Commit `1d0ebf4`. 21 pruebas |
+| 4 | **Fase 2 — Integración**: réplicas con `ref_id`/`origen`, cliente de la API, sincronización diaria y manual (idempotente, transaccional, con historial), pantallas de datos académicos (solo lectura lo importado) y matrícula local | Commits `4cb25c1`, `c0fe1d6`, `0da7c3c`. 40 pruebas. Prueba real contra la API de Matrícula en local: 5 programas, 3 períodos, 180 cursos, 8 matriculados; 2.ª pasada sin cambios |
+| 5 | Subida a GitHub | `SisMatricula` (push `1ee5029`) y repo nuevo **privado** `ANaandroid/SisAcademico` |
+
+Decisiones del usuario: sistema aparte integrado por API; Matrícula es el dueño de estudiantes, cursos, períodos y matrículas; alcance extra con registro de evaluación, asistencia, recuperación y actas, sílabo y horarios; registrar cada tarea al terminarla.
+
+Seguimiento detallado por tarea: `sistema-academico/docs/TAREAS_SISTEMA_ACADEMICO.md` (bitácora). Siguiente: Fase 3 (asignación de cursos, horarios y sílabos).
