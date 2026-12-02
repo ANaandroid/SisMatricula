@@ -100,15 +100,18 @@ class EstudianteController extends Controller
         });
 
         // Secretaría cambió el acceso del estudiante: se le avisa (también al correo anterior) y se cierran sus sesiones.
+        // Se leen antes de cerrar sesiones: cerrar() guarda el usuario y reinicia wasChanged().
+        $cambioCorreo = $user->wasChanged('email');
+        $cambioClave = $user->wasChanged('password');
         $cambios = array_values(array_filter([
-            $user->wasChanged('email') ? 'su correo de acceso ahora es '.$user->email : null,
-            $user->wasChanged('password') ? 'se le asignó una nueva contraseña' : null,
+            $cambioCorreo ? 'su correo de acceso ahora es '.$user->email : null,
+            $cambioClave ? 'se le asignó una nueva contraseña' : null,
         ]));
         if ($cambios !== []) {
-            if ($user->wasChanged('password')) {
+            if ($cambioClave) {
                 $this->sesiones->cerrar($user);
             }
-            $this->notificaciones->avisarCambioDeCuenta($estudiante, $cambios, $user->wasChanged('email') ? $correoAnterior : null);
+            $this->notificaciones->avisarCambioDeCuenta($estudiante, $cambios, $cambioCorreo ? $correoAnterior : null);
         }
 
         return redirect()->route('estudiantes.show', $estudiante)->with('success', 'Datos actualizados.');

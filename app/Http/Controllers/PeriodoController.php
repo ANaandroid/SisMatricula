@@ -10,6 +10,7 @@ use App\Services\AuditoriaService;
 use App\Services\PeriodoService;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 /** RF-03 y RF-04: períodos académicos. */
@@ -55,8 +56,10 @@ class PeriodoController extends Controller
             return back()->with('error', 'No se puede eliminar el período '.$periodo->nombre.': tiene matrículas registradas.');
         }
         try {
-            $periodo->delete();
-            app(AuditoriaService::class)->registrar('eliminar_periodo', $periodo, $periodo->nombre);
+            DB::transaction(function () use ($periodo) {
+                app(AuditoriaService::class)->registrar('eliminar_periodo', $periodo, $periodo->nombre);
+                $periodo->delete();
+            });
         } catch (QueryException) {
             return back()->with('error', 'No se puede eliminar un período con matrículas, pagos o notas.');
         }

@@ -53,16 +53,17 @@ class MatriculaService
         $existente = $estudiante->matriculas()->where('periodo_id', $periodo->id)->first();
         $esIngresante = $estudiante->esIngresante();
         $ficha = null;
-        $desaprobados = collect();
+
+        // RB-11 y repitencia para todo estudiante con notas (también uno de ciclo 1 que repite el ciclo).
+        $desaprobados = $estudiante->cursosDesaprobados();
+        if ($desaprobados->count() > config('matriculas.max_desaprobados_pendientes')) {
+            throw new ReglaNegocioException('No procede la matrícula: tiene más de 4 cursos desaprobados pendientes (RB-11).');
+        }
 
         if (! $esIngresante) {
             $anterior = $periodo->periodoAnterior();
             if (! $anterior) {
                 throw new ReglaNegocioException('No existe un período anterior para generar la ficha de notas (RB-04).');
-            }
-            $desaprobados = $estudiante->cursosDesaprobados();
-            if ($desaprobados->count() > config('matriculas.max_desaprobados_pendientes')) {
-                throw new ReglaNegocioException('No procede la matrícula: tiene más de 4 cursos desaprobados pendientes (RB-11).');
             }
             $ficha = $this->fichas->generar($estudiante, $anterior);
         }
@@ -219,15 +220,20 @@ class MatriculaService
             return array_map('floatval', $matricula->montos);
         }
 
-        return $this->calcularMontos($matricula);
+        // Matrículas registradas antes de guardar los montos: se calculan con la regla y las tarifas de
+        // entonces (.env), así un trámite en curso no pasa a exigir otro concepto ni otro monto.
+        return $this->calcularMontos($matricula, legado: true);
     }
 
     /** RB-12: montos según las tarifas vigentes y los cursos de repitencia activos. */
-    private function calcularMontos(Matricula $matricula): array
+    private function calcularMontos(Matricula $matricula, bool $legado = false): array
     {
-        $montos = Configuracion::montos();
+        $montos = $legado ? array_map('floatval', config('matriculas.montos')) : Configuracion::montos();
         // RB-03: se decide por el ciclo de la matrícula (no cambia aunque el estudiante pase de ciclo después).
-        $esRegular = $matricula->ciclo > 1;
+        // Regla anterior (legado): regular = tiene otra matrícula confirmada.
+        $esRegular = $legado
+            ? $matricula->estudiante->matriculas()->whereKeyNot($matricula->id)->where('estado', EstadoMatricula::CONFIRMADA->value)->exists()
+            : $matricula->ciclo > 1;
 
         $out = [];
         if ($esRegular) {
@@ -242,7 +248,7 @@ class MatriculaService
             ->join('cursos', 'cursos.id', '=', 'matricula_detalles.curso_id')
             ->sum('cursos.creditos');
         if ($creditos > 0 && $montos['repitencia_por_credito'] > 0) {
-            $out[TipoPago::REPITENCIA->value] = self::costoRepitencia($creditos);
+            $out[TipoPago::REPITENCIA->value] = round($creditos * $montos['repitencia_por_credito'], 2);
         }
 
         return $out;

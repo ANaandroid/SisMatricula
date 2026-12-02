@@ -35,7 +35,8 @@ class AuditoriaService
      */
     public function cambios(Model $modelo): ?string
     {
-        $anterior = $modelo->getPrevious();
+        // Valores anteriores con los casts del modelo (booleanos, enums, fechas), igual que los nuevos.
+        $previo = $modelo->newInstance()->setRawAttributes($modelo->getPrevious());
         $partes = [];
         foreach (array_keys($modelo->getChanges()) as $campo) {
             if (in_array($campo, self::IGNORADOS, true)) {
@@ -46,7 +47,7 @@ class AuditoriaService
 
                 continue;
             }
-            $partes[] = $campo.': '.$this->texto($anterior[$campo] ?? null).' → '.$this->texto($modelo->getRawOriginal($campo));
+            $partes[] = $campo.': '.$this->texto($previo->getAttribute($campo)).' → '.$this->texto($modelo->getAttribute($campo));
         }
         $partes = array_values(array_filter($partes));
 

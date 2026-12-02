@@ -33,19 +33,34 @@ class AsistenteService
             throw new ReglaNegocioException('El asistente no está configurado (falta GEMINI_API_KEY).');
         }
 
-        $claveLimite = 'asistente:'.$estudiante->id.':'.now()->format('Ymd');
-        // Contadores atómicos: varias pestañas a la vez no pueden pasarse del límite diario.
-        Cache::add($claveLimite, 0, now()->endOfDay());
-        if ((int) Cache::increment($claveLimite) > $config['limite_diario']) {
+        // Contadores atómicos (varias pestañas no se pasan del límite). M4: además del límite por estudiante,
+        // uno diario de TODO el instituto, por debajo del cupo gratuito de Gemini. Una pregunta sin respuesta
+        // devuelve su cupo (ver liberar()).
+        $claves = ['asistente:'.$estudiante->id.':'.now()->format('Ymd'), 'asistente:global:'.now()->format('Ymd')];
+        $liberar = fn (int $n) => array_map(fn ($c) => Cache::decrement($c), array_slice($claves, 0, $n));
+        Cache::add($claves[0], 0, now()->endOfDay());
+        if ((int) Cache::increment($claves[0]) > $config['limite_diario']) {
+            $liberar(1);
             throw new ReglaNegocioException('Alcanzó el límite de '.$config['limite_diario'].' preguntas por hoy. Vuelva mañana o consulte en Secretaría.');
         }
-        // M4: límite diario de TODO el instituto, por debajo del cupo gratuito de Gemini, para que uno o dos
-        // estudiantes no dejen el asistente sin servicio para los demás.
-        $claveGlobal = 'asistente:global:'.now()->format('Ymd');
-        Cache::add($claveGlobal, 0, now()->endOfDay());
-        if ((int) Cache::increment($claveGlobal) > $config['limite_global']) {
+        Cache::add($claves[1], 0, now()->endOfDay());
+        if ((int) Cache::increment($claves[1]) > $config['limite_global']) {
+            $liberar(2);
             throw new ReglaNegocioException('El asistente alcanzó su límite de consultas de hoy. Vuelva mañana o consulte en Secretaría Académica.');
         }
+
+        try {
+            return $this->consultar($config, $estudiante, $pregunta, $historial);
+        } catch (ReglaNegocioException $e) {
+            $liberar(2); // sin respuesta: no se descuenta la pregunta
+
+            throw $e;
+        }
+    }
+
+    /** @param  list<array{rol: string, texto: string}>  $historial */
+    private function consultar(array $config, Estudiante $estudiante, string $pregunta, array $historial): string
+    {
 
         $contents = [];
         foreach (array_slice($historial, -2 * self::MAX_TURNOS) as $turno) {
@@ -56,10 +71,12 @@ class AsistenteService
         $instrucciones = $this->instrucciones($estudiante);
 
         $respuesta = null;
+        $intentados = 0;
         foreach ($config['modelos'] as $modelo) {
             if (Cache::has('asistente:agotado:'.$modelo)) {
                 continue; // M4: ya respondió 429; no se gasta otra llamada hasta que pase la espera
             }
+            $intentados++;
             try {
                 $respuesta = Http::timeout($config['timeout'])
                     ->withHeaders(['x-goog-api-key' => $config['key']])
@@ -86,8 +103,8 @@ class AsistenteService
             }
         }
 
-        if (! $respuesta || $respuesta->failed()) {
-            throw new ReglaNegocioException($respuesta?->status() === 429
+        if ($intentados === 0 || (! $respuesta || $respuesta->failed())) {
+            throw new ReglaNegocioException($intentados === 0 || $respuesta?->status() === 429
                 ? 'El asistente alcanzó su límite de consultas por ahora. Intente más tarde o consulte en Secretaría Académica.'
                 : 'El asistente no está disponible en este momento. Intente de nuevo en unos minutos.');
         }

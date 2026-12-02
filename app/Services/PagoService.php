@@ -251,10 +251,20 @@ class PagoService
             if ($pago->matricula?->estado === EstadoMatricula::ANULADA) {
                 throw new ReglaNegocioException('La matrícula de este pago está anulada.');
             }
+            // RB-18: en una ampliación, el pago de repitencia original (confirmado) no cuenta como «cubierto».
+            $esAmpliacion = $pago->tipo === TipoPago::REPITENCIA && $pago->matricula?->detallesPorPagar()->exists();
+            $vigentes = $esAmpliacion ? [EstadoPago::PENDIENTE->value] : [EstadoPago::PENDIENTE->value, EstadoPago::CONFIRMADO->value];
             $cubierto = Pago::where('matricula_id', $pago->matricula_id)->where('tipo', $pago->tipo->value)
-                ->whereIn('estado', [EstadoPago::PENDIENTE->value, EstadoPago::CONFIRMADO->value])->exists();
+                ->whereKeyNot($pago->id)->whereIn('estado', $vigentes)->exists();
             if ($cubierto) {
                 throw new ReglaNegocioException('Este concepto ya tiene otro pago en verificación o confirmado.');
+            }
+            // RB-17: el N.° de operación pudo usarse en otro pago después del rechazo.
+            $operacionUsada = Pago::where('n_operacion', $pago->n_operacion)->whereKeyNot($pago->id)
+                ->where('comprobante', '!=', $pago->comprobante)
+                ->whereIn('estado', [EstadoPago::PENDIENTE->value, EstadoPago::CONFIRMADO->value])->exists();
+            if ($operacionUsada) {
+                throw new ReglaNegocioException('El N.° de operación '.$pago->n_operacion.' ya figura en otro pago vigente (RB-17).');
             }
             $pago->update(['estado' => EstadoPago::PENDIENTE, 'motivo_rechazo' => null]);
             $this->auditoria->registrar('reabrir_pago', $pago, $motivo);
