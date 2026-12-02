@@ -35,7 +35,7 @@
         <div class="card shadow-sm"><div class="card-header bg-body"><h2 class="h6 mb-0">Historial de notas</h2></div>
             <div class="card-body p-0 table-responsive">
                 <table class="table table-sm table-striped mb-0">
-                    <thead class="table-light"><tr><th>Período</th><th>Ciclo</th><th>Curso</th><th>Nota</th><th>Estado</th></tr></thead>
+                    <thead class="table-cabecera"><tr><th>Período</th><th>Ciclo</th><th>Curso</th><th>Nota</th><th>Estado</th></tr></thead>
                     <tbody>
                     @forelse ($estudiante->notas->sortBy([['periodo.fecha_inicio', 'desc'], ['curso.ciclo', 'asc']]) as $n)
                         <tr><td>{{ $n->periodo->nombre }}</td><td>{{ $n->curso->ciclo }}</td><td>{{ $n->curso->nombre }}</td><td>{{ number_format($n->nota, 2) }}</td>

@@ -5,7 +5,7 @@
 @section('page_content')
 <div class="card shadow-sm"><div class="card-body p-0 table-responsive">
     <table class="table table-hover mb-0">
-        <thead class="table-light"><tr><th>Período</th><th>Concepto</th><th>Monto</th><th>Operación</th><th>Fecha</th><th>Estado</th></tr></thead>
+        <thead class="table-cabecera"><tr><th>Período</th><th>Concepto</th><th>Monto</th><th>Operación</th><th>Fecha</th><th>Estado</th></tr></thead>
         <tbody>
         @forelse ($pagos as $p)
             <tr><td>{{ $p->periodo->nombre }}</td><td>{{ $p->tipo->label() }}</td><td>S/ {{ number_format($p->monto, 2) }}</td><td>{{ $p->n_operacion }}</td>

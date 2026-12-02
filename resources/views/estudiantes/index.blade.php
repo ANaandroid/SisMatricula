@@ -15,7 +15,7 @@
     </div>
     <div class="card-body p-0 table-responsive">
         <table class="table table-striped table-hover mb-0">
-            <thead class="table-light"><tr><th>DNI</th><th>Apellidos y nombres</th><th>Programa</th><th>Ciclo</th><th>Estado</th><th class="text-end">Acciones</th></tr></thead>
+            <thead class="table-cabecera"><tr><th>DNI</th><th>Apellidos y nombres</th><th>Programa</th><th>Ciclo</th><th>Estado</th><th class="text-end">Acciones</th></tr></thead>
             <tbody>
             @forelse ($estudiantes as $e)
                 <tr>

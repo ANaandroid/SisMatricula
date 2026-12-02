@@ -15,7 +15,7 @@
             <div class="card-header bg-body d-flex justify-content-between"><h2 class="h6 mb-0">Cursos matriculados · ciclo {{ $matricula->ciclo }}</h2><x-badge :estado="$matricula->estado" /></div>
             <div class="card-body p-0 table-responsive">
                 <table class="table mb-0">
-                    <thead class="table-light"><tr><th>Curso</th><th>Ciclo</th><th>Créd.</th><th>Tipo</th></tr></thead>
+                    <thead class="table-cabecera"><tr><th>Curso</th><th>Ciclo</th><th>Créd.</th><th>Tipo</th></tr></thead>
                     <tbody>
                     @foreach ($matricula->detalles->sortBy('curso.nombre') as $d)
                         <tr @class(['table-warning' => $d->pendiente_pago])><td>{{ $d->curso->nombre }}</td><td>{{ $d->curso->ciclo }}</td><td>{{ $d->curso->creditos }}</td>

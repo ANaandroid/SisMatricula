@@ -14,7 +14,7 @@
     </div>
     <div class="card-body p-0 table-responsive">
         <table class="table table-striped table-hover mb-0">
-            <thead class="table-light"><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Estado</th><th class="text-end">Acciones</th></tr></thead>
+            <thead class="table-cabecera"><tr><th>Nombre</th><th>Correo</th><th>Rol</th><th>Estado</th><th class="text-end">Acciones</th></tr></thead>
             <tbody>
             @forelse ($usuarios as $u)
                 <tr>

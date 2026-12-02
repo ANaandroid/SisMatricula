@@ -13,7 +13,7 @@
     </div>
     <div class="card-body p-0 table-responsive">
         <table class="table table-hover mb-0">
-            <thead class="table-light"><tr><th>Fecha</th><th>Estudiante</th><th>Concepto</th><th>Monto</th><th>N.° operación</th><th>Voucher</th><th>Estado</th><th class="text-end">Acción</th></tr></thead>
+            <thead class="table-cabecera"><tr><th>Fecha</th><th>Estudiante</th><th>Concepto</th><th>Monto</th><th>N.° operación</th><th>Voucher</th><th>Estado</th><th class="text-end">Acción</th></tr></thead>
             <tbody>
             @forelse ($pagos as $p)
                 <tr>

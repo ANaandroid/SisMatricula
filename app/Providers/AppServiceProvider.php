@@ -72,8 +72,8 @@ class AppServiceProvider extends ServiceProvider
             'adminlte.plugins.iestp' => [
                 'active' => true,
                 'files' => [
-                    ['type' => 'css', 'asset' => true, 'location' => 'css/iestp.css?v=1.3'],
-                    ['type' => 'js', 'asset' => true, 'location' => 'js/iestp.js?v=1.3'],
+                    ['type' => 'css', 'asset' => true, 'location' => 'css/iestp.css?v=1.4'],
+                    ['type' => 'js', 'asset' => true, 'location' => 'js/iestp.js?v=1.4'],
                 ],
             ],
             'adminlte.dashboard_url' => 'dashboard',
@@ -83,8 +83,12 @@ class AppServiceProvider extends ServiceProvider
             'adminlte.register_url' => null,
             'adminlte.password_reset_url' => 'password/reset', // RF-26
             'adminlte.assets.cdn_fallback' => false, // M7: assets locales; la CSP bloquearía un CDN
+            // Modo oscuro: inicia en claro; el selector de la barra superior (Claro/Oscuro/Automático)
+            // guarda la elección en el navegador (localStorage), sin tocar la base de datos.
             'adminlte.color_mode.default' => 'light',
+            'adminlte.color_mode.remember' => true,
             'adminlte.menu' => [
+                ['type' => 'darkmode-widget', 'topnav_right' => true],
                 ['text' => 'Inicio', 'route' => 'dashboard', 'icon' => 'bi bi-speedometer2'],
 
                 ['header' => 'ESTUDIANTE', 'can' => 'menu-estudiante'],

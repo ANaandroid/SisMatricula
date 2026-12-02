@@ -20,7 +20,7 @@
                 </div>
                 <div class="card-body p-0 table-responsive">
                     <table class="table table-sm mb-0">
-                        <thead class="table-light"><tr><th>Estudiante</th><th>Programa</th><th class="text-center">Ciclo</th></tr></thead>
+                        <thead class="table-cabecera"><tr><th>Estudiante</th><th>Programa</th><th class="text-center">Ciclo</th></tr></thead>
                         <tbody>
                         @forelse ($lista as $m)
                             <tr>

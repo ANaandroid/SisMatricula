@@ -6,7 +6,7 @@
 @section('page_content')
 <div class="card shadow-sm"><div class="card-body p-0 table-responsive">
     <table class="table table-hover mb-0">
-        <thead class="table-light"><tr><th>Programa</th><th>Ciclos</th><th>Cursos</th><th>Estudiantes</th><th>Estado</th><th class="text-end">Acciones</th></tr></thead>
+        <thead class="table-cabecera"><tr><th>Programa</th><th>Ciclos</th><th>Cursos</th><th>Estudiantes</th><th>Estado</th><th class="text-end">Acciones</th></tr></thead>
         <tbody>
         @foreach ($programas as $p)
             <tr>

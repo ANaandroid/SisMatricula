@@ -1,5 +1,5 @@
 <table class="table table-sm table-striped mb-0">
-    <thead class="table-light"><tr><th>DNI</th><th>Estudiante</th><th>Programa</th><th>Período</th><th>Ciclo</th><th>Estado</th></tr></thead>
+    <thead class="table-cabecera"><tr><th>DNI</th><th>Estudiante</th><th>Programa</th><th>Período</th><th>Ciclo</th><th>Estado</th></tr></thead>
     <tbody>
     @forelse ($matriculas as $m)
         <tr><td>{{ $m->estudiante->dni }}</td><td>{{ $m->estudiante->nombreCompleto() }}</td><td>{{ $m->estudiante->programa->nombre }}</td>

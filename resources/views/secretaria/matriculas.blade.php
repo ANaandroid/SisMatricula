@@ -14,7 +14,7 @@
     </div>
     <div class="card-body p-0 table-responsive">
         <table class="table table-hover mb-0">
-            <thead class="table-light"><tr><th>Estudiante</th><th>Programa</th><th>Ciclo</th><th>Cursos</th><th>Estado</th><th class="text-end">Acciones</th></tr></thead>
+            <thead class="table-cabecera"><tr><th>Estudiante</th><th>Programa</th><th>Ciclo</th><th>Cursos</th><th>Estado</th><th class="text-end">Acciones</th></tr></thead>
             <tbody>
             @forelse ($matriculas as $m)
                 <tr>

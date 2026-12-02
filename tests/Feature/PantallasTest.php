@@ -45,4 +45,21 @@ class PantallasTest extends TestCase
             }
         }
     }
+
+    /** Modo oscuro: el panel ofrece el selector Claro/Oscuro/Automático y no quedan cabeceras .table-light. */
+    public function test_el_panel_ofrece_el_selector_de_modo_oscuro(): void
+    {
+        $this->seed([ProgramaCursoSeeder::class, DemoSeeder::class]);
+        $this->actingAs(User::where('email', 'admin@iestp.test')->firstOrFail());
+
+        $this->get('/dashboard')->assertOk()
+            ->assertSee('data-bs-theme-value="light"', false)
+            ->assertSee('data-bs-theme-value="dark"', false)
+            ->assertSee('data-bs-theme-value="auto"', false)
+            ->assertSee('Oscuro');
+
+        $this->get('/usuarios')->assertOk()
+            ->assertSee('table-cabecera', false)
+            ->assertDontSee('table-light', false);
+    }
 }

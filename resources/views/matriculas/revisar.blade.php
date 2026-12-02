@@ -7,8 +7,8 @@
     <span class="badge rounded-pill text-bg-primary p-2">1. Cursos asignados</span>
     <span class="badge rounded-pill text-bg-primary p-2">2. Repitencia</span>
     <span class="badge rounded-pill text-bg-primary p-2">3. Revisar</span>
-    <span class="badge rounded-pill text-bg-light border p-2">4. Pago</span>
-    <span class="badge rounded-pill text-bg-light border p-2">5. Confirmación</span>
+    <span class="badge rounded-pill bg-body-tertiary text-body border p-2">4. Pago</span>
+    <span class="badge rounded-pill bg-body-tertiary text-body border p-2">5. Confirmación</span>
 </div>
 
 <div class="alert alert-warning"><i class="bi bi-exclamation-triangle me-1"></i> Aún <strong>no</strong> se registró su matrícula. Revise los cursos y montos; si algo no es correcto pulse «Volver».</div>
@@ -19,7 +19,7 @@
             <div class="card-header bg-body"><h2 class="h6 mb-0">Cursos que llevará</h2></div>
             <div class="card-body p-0 table-responsive">
                 <table class="table mb-0">
-                    <thead class="table-light"><tr><th>Curso</th><th>Ciclo</th><th>Créd.</th><th>Tipo</th></tr></thead>
+                    <thead class="table-cabecera"><tr><th>Curso</th><th>Ciclo</th><th>Créd.</th><th>Tipo</th></tr></thead>
                     <tbody>
                     @foreach ($cursos as $c)
                         <tr><td>{{ $c->nombre }}</td><td>{{ $c->ciclo }}</td><td>{{ $c->creditos }}</td><td>Regular</td></tr>
