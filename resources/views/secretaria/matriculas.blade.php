@@ -22,13 +22,18 @@
                     <td><x-badge :estado="$m->estado" /></td>
                     <td class="text-end text-nowrap">
                         <a href="{{ route('matriculas.show', $m) }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-eye"></i></a>
-                        @if ($m->estado->value === 'pagada')
+                        @if ($m->estado === \App\Enums\EstadoMatricula::PAGADA)
                             <form method="POST" action="{{ route('secretaria.matriculas.confirmar', $m) }}" class="d-inline" onsubmit="return confirm('¿Confirmar la matrícula de {{ e($m->estudiante->nombreCompleto()) }}? Se le avisará por correo y podrá descargar su ficha.')">@csrf @method('PATCH')
                                 <button class="btn btn-sm btn-success"><i class="bi bi-check2-all"></i> Confirmar</button></form>
                             <button class="btn btn-sm btn-outline-warning" data-bs-toggle="modal" data-bs-target="#obs{{ $m->id }}">Observar</button>
                             <x-motivo-modal :id="'obs'.$m->id" :action="route('secretaria.matriculas.observar', $m)" titulo="Observar matrícula" boton="Observar" color="warning" />
                         @endif
-                        @if ($m->estado->value !== 'anulada')
+                        @if ($m->estado === \App\Enums\EstadoMatricula::ANULADA)
+                            @can('menu-admin')
+                                <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#reab{{ $m->id }}" title="Rehabilitar una matrícula anulada por error"><i class="bi bi-arrow-counterclockwise"></i> Reabrir</button>
+                                <x-motivo-modal :id="'reab'.$m->id" :action="route('secretaria.matriculas.reabrir', $m)" titulo="Reabrir matrícula anulada" boton="Reabrir" color="secondary" />
+                            @endcan
+                        @else
                             <button class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#anu{{ $m->id }}">Anular</button>
                             <x-motivo-modal :id="'anu'.$m->id" :action="route('secretaria.matriculas.anular', $m)" titulo="Anular matrícula" boton="Anular" />
                         @endif

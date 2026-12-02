@@ -18,6 +18,9 @@ class PeriodoService
     /** RB-14: solo un período puede estar activo a la vez. */
     public function activar(Periodo $periodo): void
     {
+        if ($periodo->estado === EstadoPeriodo::CERRADO) {
+            throw new ReglaNegocioException('El período '.$periodo->nombre.' está cerrado: ya se aplicó el avance de ciclo (RB-19) y no se vuelve a abrir.');
+        }
         DB::transaction(function () use ($periodo) {
             Periodo::where('id', '!=', $periodo->id)
                 ->where('estado', EstadoPeriodo::ACTIVO->value)

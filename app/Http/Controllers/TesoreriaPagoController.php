@@ -38,6 +38,19 @@ class TesoreriaPagoController extends Controller
         return back()->with('success', 'Pago confirmado.');
     }
 
+    /** M2: deshacer un rechazo equivocado. */
+    public function reabrir(MotivoRequest $request, Pago $pago): RedirectResponse
+    {
+        $this->authorize('procesar', $pago);
+        try {
+            $this->servicio->reabrir($pago, $request->string('motivo'));
+        } catch (ReglaNegocioException $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()->with('success', 'El pago volvió a «pendiente»: ya puede revisarlo de nuevo.');
+    }
+
     public function rechazar(MotivoRequest $request, Pago $pago): RedirectResponse
     {
         $this->authorize('procesar', $pago);

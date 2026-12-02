@@ -3,11 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Enums\EstadoMatricula;
+use App\Enums\Rol;
 use App\Exceptions\ReglaNegocioException;
 use App\Http\Requests\MotivoRequest;
 use App\Models\Matricula;
 use App\Models\Periodo;
 use App\Services\MatriculaService;
+use App\Services\PagoService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -50,6 +52,14 @@ class SecretariaMatriculaController extends Controller
     public function anular(MotivoRequest $request, Matricula $matricula): RedirectResponse
     {
         return $this->ejecutar(fn () => $this->servicio->anular($matricula, $request->string('motivo'), $request->user()), 'Matrícula anulada.');
+    }
+
+    /** A3: solo el Administrador rehabilita una matrícula anulada. */
+    public function reabrir(MotivoRequest $request, Matricula $matricula, PagoService $pagos): RedirectResponse
+    {
+        abort_unless($request->user()->tieneRol(Rol::ADMIN), 403);
+
+        return $this->ejecutar(fn () => $this->servicio->reabrir($matricula, $request->string('motivo'), $pagos), 'Matrícula reabierta.');
     }
 
     private function ejecutar(callable $accion, string $mensaje): RedirectResponse

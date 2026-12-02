@@ -4,7 +4,9 @@ namespace App\Services;
 
 use App\Enums\EstadoEstudiante;
 use App\Enums\EstadoMatricula;
+use App\Enums\EstadoNota;
 use App\Enums\EstadoPago;
+use App\Enums\EstadoPeriodo;
 use App\Enums\Rol;
 use App\Enums\TipoDetalle;
 use App\Enums\TipoPago;
@@ -12,6 +14,7 @@ use App\Exceptions\ReglaNegocioException;
 use App\Models\Estudiante;
 use App\Models\FichaNota;
 use App\Models\Matricula;
+use App\Models\Nota;
 use App\Models\Periodo;
 use App\Models\User;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -61,12 +64,11 @@ class MatriculaService
             if (! $anterior) {
                 throw new ReglaNegocioException('No existe un período anterior para generar la ficha de notas (RB-04).');
             }
-            $ficha = $this->fichas->generar($estudiante, $anterior);
             $desaprobados = $estudiante->cursosDesaprobados();
-
-            if (! $estudiante->esApto()) {
+            if ($desaprobados->count() > config('matriculas.max_desaprobados_pendientes')) {
                 throw new ReglaNegocioException('No procede la matrícula: tiene más de 4 cursos desaprobados pendientes (RB-11).');
             }
+            $ficha = $this->fichas->generar($estudiante, $anterior);
         }
 
         $cursos = $estudiante->programa->cursosDelCiclo($estudiante->ciclo_actual);
@@ -375,6 +377,11 @@ class MatriculaService
     /** RB-05 / RF-17: solo se confirma una matrícula pagada. */
     public function confirmar(Matricula $matricula): void
     {
+        // M1: la condición del estudiante pudo cambiar después de matricularse (p. ej. notas cargadas tarde).
+        $estudiante = $matricula->estudiante;
+        if ($estudiante->estado !== EstadoEstudiante::ACTIVO) {
+            throw new ReglaNegocioException('No se puede confirmar: el estudiante figura como «'.$estudiante->estado->label().'». Revise su condición o anule la matrícula.');
+        }
         $this->transicionar($matricula, [EstadoMatricula::PAGADA], EstadoMatricula::CONFIRMADA,
             'Solo se puede confirmar una matrícula cuyo pago esté confirmado (RB-05).');
         $this->auditoria->registrar('confirmar_matricula', $matricula);
@@ -420,6 +427,37 @@ class MatriculaService
             'Su matrícula del período '.$matricula->periodo->nombre.' fue anulada.',
             'Si cree que es un error, acérquese a Secretaría Académica.',
         ], null, null, 'Motivo: '.$motivo);
+    }
+
+    /**
+     * A3: el Administrador rehabilita una matrícula anulada por error. Vuelve a «pendiente» y,
+     * si sus pagos ya estaban confirmados, pasa sola a «pagada».
+     */
+    public function reabrir(Matricula $matricula, string $motivo, PagoService $pagos): void
+    {
+        if ($matricula->periodo->estado === EstadoPeriodo::CERRADO) {
+            throw new ReglaNegocioException('El período '.$matricula->periodo->nombre.' está cerrado: no se reabren sus matrículas.');
+        }
+        DB::transaction(function () use ($matricula, $motivo, $pagos) {
+            $this->transicionar($matricula, [EstadoMatricula::ANULADA], EstadoMatricula::PENDIENTE,
+                'Solo se reabre una matrícula anulada.', ['observaciones' => null]);
+            $this->auditoria->registrar('reabrir_matricula', $matricula, $motivo);
+            $pagos->evaluarMatricula($matricula);
+        });
+        $this->notificaciones->avisar($matricula->estudiante, 'Matrícula reabierta', [
+            'Su matrícula del período '.$matricula->periodo->nombre.' fue rehabilitada y continúa su trámite.',
+        ], route('matriculas.show', $matricula), 'Ver mi matrícula');
+    }
+
+    /** M1: cursos llevados como repitencia que el estudiante ya aprobó (aviso para Secretaría). */
+    public function repitenciasYaAprobadas(Matricula $matricula): Collection
+    {
+        $aprobados = Nota::where('estudiante_id', $matricula->estudiante_id)
+            ->where('estado', EstadoNota::APROBADO->value)->pluck('curso_id');
+
+        return $matricula->detalles
+            ->filter(fn ($d) => $d->tipo === TipoDetalle::REPITENCIA && $aprobados->contains($d->curso_id))
+            ->map(fn ($d) => $d->curso->nombre)->values();
     }
 
     /**

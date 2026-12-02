@@ -140,6 +140,7 @@ class MatriculaController extends Controller
             'ampliacion' => $pagos->enAmpliacion($matricula),
             'porPagarAmpliacion' => $pagos->conceptosAmpliacion($matricula),
             'puedeAgregar' => $this->servicio->cursosParaAgregar($matricula)->isNotEmpty(),
+            'repitenciaAprobada' => $this->servicio->repitenciasYaAprobadas($matricula),
         ]);
     }
 

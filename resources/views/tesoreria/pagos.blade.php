@@ -22,7 +22,11 @@
                     <td><a href="{{ route('pagos.comprobante', $p) }}" class="btn btn-sm btn-outline-secondary"><i class="bi bi-paperclip"></i> Ver</a></td>
                     <td><x-badge :estado="$p->estado" /></td>
                     <td class="text-end text-nowrap">
-                        @if ($p->estado->value === 'pendiente')
+                        @if ($p->estado === \App\Enums\EstadoPago::RECHAZADO)
+                            <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#reabrir{{ $p->id }}" title="Deshacer un rechazo equivocado"><i class="bi bi-arrow-counterclockwise"></i> Reabrir</button>
+                            <x-motivo-modal :id="'reabrir'.$p->id" :action="route('pagos.reabrir', $p)" titulo="Reabrir pago rechazado" boton="Reabrir" color="secondary" />
+                        @endif
+                        @if ($p->estado === \App\Enums\EstadoPago::PENDIENTE)
                             <form method="POST" action="{{ route('pagos.confirmar', $p) }}" class="d-inline">@csrf @method('PATCH')
                                 <button class="btn btn-sm btn-success"><i class="bi bi-check-lg"></i> Confirmar</button></form>
                             <button class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#rechazo{{ $p->id }}"><i class="bi bi-x-lg"></i> Rechazar</button>

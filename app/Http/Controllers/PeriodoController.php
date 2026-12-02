@@ -66,7 +66,11 @@ class PeriodoController extends Controller
 
     public function activar(Periodo $periodo, PeriodoService $servicio): RedirectResponse
     {
-        $servicio->activar($periodo);
+        try {
+            $servicio->activar($periodo);
+        } catch (ReglaNegocioException $e) {
+            return back()->with('error', $e->getMessage());
+        }
 
         return back()->with('success', "Período {$periodo->nombre} activado; los demás quedaron inactivos.");
     }

@@ -234,6 +234,33 @@ class PagoService
         $this->avisarSiTerminoRevision($pago);
     }
 
+    /**
+     * M2: Tesorería deshace un rechazo equivocado: el pago vuelve a «pendiente» para revisarlo de nuevo.
+     * No procede si el concepto ya tiene otro pago en verificación o confirmado, o si la matrícula fue anulada.
+     */
+    public function reabrir(Pago $pago, string $motivo): void
+    {
+        DB::transaction(function () use ($pago, $motivo) {
+            if ($pago->matricula_id) {
+                $pago->setRelation('matricula', $this->matriculas->bloquear((int) $pago->matricula_id));
+            }
+            $pago->refresh();
+            if ($pago->estado !== EstadoPago::RECHAZADO) {
+                throw new ReglaNegocioException('Solo se reabre un pago rechazado.');
+            }
+            if ($pago->matricula?->estado === EstadoMatricula::ANULADA) {
+                throw new ReglaNegocioException('La matrícula de este pago está anulada.');
+            }
+            $cubierto = Pago::where('matricula_id', $pago->matricula_id)->where('tipo', $pago->tipo->value)
+                ->whereIn('estado', [EstadoPago::PENDIENTE->value, EstadoPago::CONFIRMADO->value])->exists();
+            if ($cubierto) {
+                throw new ReglaNegocioException('Este concepto ya tiene otro pago en verificación o confirmado.');
+            }
+            $pago->update(['estado' => EstadoPago::PENDIENTE, 'motivo_rechazo' => null]);
+            $this->auditoria->registrar('reabrir_pago', $pago, $motivo);
+        });
+    }
+
     public function evaluarMatricula(Matricula $matricula): void
     {
         if ($matricula->estado !== EstadoMatricula::PENDIENTE) {

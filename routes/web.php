@@ -75,6 +75,7 @@ Route::middleware(['auth', 'activo'])->group(function () {
         Route::get('/tesoreria/pagos', [TesoreriaPagoController::class, 'index'])->name('tesoreria.pagos');
         Route::patch('/pagos/{pago}/confirmar', [TesoreriaPagoController::class, 'confirmar'])->name('pagos.confirmar');
         Route::patch('/pagos/{pago}/rechazar', [TesoreriaPagoController::class, 'rechazar'])->name('pagos.rechazar');
+        Route::patch('/pagos/{pago}/reabrir', [TesoreriaPagoController::class, 'reabrir'])->name('pagos.reabrir');
         Route::get('/reportes/ingresos', [ReporteController::class, 'ingresos'])->name('reportes.ingresos');
     });
 
@@ -84,6 +85,7 @@ Route::middleware(['auth', 'activo'])->group(function () {
         Route::patch('/matriculas/{matricula}/confirmar', [SecretariaMatriculaController::class, 'confirmar'])->name('secretaria.matriculas.confirmar');
         Route::patch('/matriculas/{matricula}/observar', [SecretariaMatriculaController::class, 'observar'])->name('secretaria.matriculas.observar');
         Route::patch('/matriculas/{matricula}/anular', [SecretariaMatriculaController::class, 'anular'])->name('secretaria.matriculas.anular');
+        Route::patch('/matriculas/{matricula}/reabrir', [SecretariaMatriculaController::class, 'reabrir'])->name('secretaria.matriculas.reabrir');
         Route::resource('estudiantes', EstudianteController::class);
         Route::post('/estudiantes/{estudiante}/notas', [NotaController::class, 'store'])->name('notas.store');
         Route::get('/reportes/matriculas', [ReporteController::class, 'matriculas'])->name('reportes.matriculas');

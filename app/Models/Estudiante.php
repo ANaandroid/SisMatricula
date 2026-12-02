@@ -83,6 +83,7 @@ class Estudiante extends Model
             ->where('estado', $estado->value);
 
         return Curso::query()
+            ->where('programa_id', $this->programa_id) // solo cursos de su programa actual
             ->whereIn('id', $notas(EstadoNota::DESAPROBADO))
             ->whereNotIn('id', $notas(EstadoNota::APROBADO))
             ->orderBy('ciclo')->orderBy('nombre')

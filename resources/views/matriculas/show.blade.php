@@ -24,6 +24,12 @@
                 </table>
             </div>
         </div>
+        @if ($repitenciaAprobada->isNotEmpty() && ! auth()->user()->tieneRol('estudiante'))
+            <div class="alert alert-info mt-3 small mb-0">
+                <i class="bi bi-info-circle me-1"></i> El estudiante ya aprobó {{ $repitenciaAprobada->count() === 1 ? 'el curso' : 'los cursos' }}
+                <b>{{ $repitenciaAprobada->implode(', ') }}</b>, que figura{{ $repitenciaAprobada->count() === 1 ? '' : 'n' }} aquí como repitencia (nota registrada después de matricularse). Revise antes de confirmar.
+            </div>
+        @endif
         @if ($ampliacion)
             <div class="alert alert-warning mt-3 small mb-0">
                 <i class="bi bi-hourglass-split me-1"></i> Los cursos marcados «Pendiente de pago» se suman a su matrícula y a su ficha cuando Tesorería confirme el pago de la repitencia (RB-18).
