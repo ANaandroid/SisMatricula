@@ -203,6 +203,9 @@ El zip de la act. 6 se eliminó porque su contenido quedó dentro de la act. 7. 
 | 5 | Los usuarios y estudiantes creados en la demo en vivo quedan en la base real: desactivarlos o borrarlos si eran de prueba | Usuario |
 | 6 | Plan de pago de Gemini si el cupo gratuito no basta | Institución |
 | 7 | Formato oficial REGISTRA del MINEDU para la exportación (no confirmado) | Institución |
+| 8 | **Subir la actualización 8 de Matrícula** (API v1) y crear el tag `v1.5` | Usuario |
+| 9 | **Desplegar el Sistema Académico** en `academico.navussync.com` con el token de Matrícula (`sistema-academico/docs/DESPLIEGUE.md`, `plan-mejoras.md` §20) y crear el tag `v1.0` de SisAcademico | Usuario |
+| 10 | Prueba de punta a punta **en línea** (sincronizar, cerrar un acta y verla llegar a Matrícula); hasta ahora solo se probó en local | Usuario / equipo |
 
 ---
 
@@ -228,4 +231,19 @@ El zip de la act. 6 se eliminó porque su contenido quedó dentro de la act. 7. 
 
 Decisiones del usuario: sistema aparte integrado por API; Matrícula es el dueño de estudiantes, cursos, períodos y matrículas; alcance extra con registro de evaluación, asistencia, recuperación y actas, sílabo y horarios; registrar cada tarea al terminarla.
 
-Seguimiento detallado por tarea: `sistema-academico/docs/TAREAS_SISTEMA_ACADEMICO.md` (bitácora). Siguiente: Fase 3 (asignación de cursos, horarios y sílabos).
+Seguimiento detallado por tarea: `sistema-academico/docs/TAREAS_SISTEMA_ACADEMICO.md` (bitácora).
+
+---
+
+## 13. Sistema Académico: Fases 3 a 6 (2026-12-02)
+
+| # | Actividad | Resultado / evidencia |
+|---|---|---|
+| 1 | **Fase 3** — asignación de cursos a docentes (RA-07 sin cruces, carga máxima; RA-08 período y docentes activos), horarios semanales, sílabos en PDF con revisión del jefe, panel «Avance» | Commits `e8c266b`, `2779d16`, `4228c93`, `fd16082`. 58 pruebas |
+| 2 | **Fase 4** — docente: «Mis cursos» (RA-05), evaluaciones con pesos que suman 100 % (RA-02), grilla de notas por lotes, asistencia con DPI por más del 30 % de faltas (RA-03), cálculo con redondeo ≥ 0,5 (RA-01) y registro auxiliar PDF | Commits `1a130b3`, `ca6f868`, `c154365`, `9df219f`, `4850f0d`. 78 pruebas |
+| 3 | **Fase 5** — cierre de notas → acta PDF → aprobación u observación del jefe → envío a Matrícula (idempotente, reintento cada 15 min); recuperación 10–12 (RA-04); acta rectificatoria solo del jefe con motivo; documentación del token | Commits `5fe0a43`, `52893e2`, `bac7e1b`, `3f3f629`. 91 pruebas. **Prueba de punta a punta en local contra la API real de Matrícula**: actas regular, de recuperación y rectificatoria enviadas; reenvío → «repetida»; mismo código con otra nota → 409; las notas llegaron a Matrícula con su código de acta |
+| 4 | **Fase 6** — reportes (consolidado de notas, carga docente, asistencia por curso) en pantalla, PDF y CSV protegido contra inyección de fórmulas; guía de despliegue Webuzo; paquete de despliegue | Commits `4305021` (reportes) y `f5f8a18` (despliegue). **95 pruebas / 673 aserciones**, Pint sin cambios. Prueba de humo del paquete en modo producción (migraciones, `academico:admin`, `/login` y `/up` 200) |
+| 5 | Paquete del Sistema Académico | `despliegue/sisacademico-deploy.zip` (28 MB), SHA-256 `1bd601d0be670ceff1e82b924ffb240313d3493776af9923c4d695bb2d48e69b`. **Aún no subido** |
+
+Controles de seguridad del Académico: roles con middleware y políticas (el docente solo ve sus cursos), `throttle` en acciones sensibles, cabeceras de seguridad, auditoría de cada cambio de notas, actas, reportes y descargas, token de la API solo en `.env`, seeder demo bloqueado en producción, `.htaccess` que protege `.env`, `vendor/` y `storage/`.
+
