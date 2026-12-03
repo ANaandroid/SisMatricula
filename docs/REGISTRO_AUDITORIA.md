@@ -243,7 +243,13 @@ Seguimiento detallado por tarea: `sistema-academico/docs/TAREAS_SISTEMA_ACADEMIC
 | 2 | **Fase 4** — docente: «Mis cursos» (RA-05), evaluaciones con pesos que suman 100 % (RA-02), grilla de notas por lotes, asistencia con DPI por más del 30 % de faltas (RA-03), cálculo con redondeo ≥ 0,5 (RA-01) y registro auxiliar PDF | Commits `1a130b3`, `ca6f868`, `c154365`, `9df219f`, `4850f0d`. 78 pruebas |
 | 3 | **Fase 5** — cierre de notas → acta PDF → aprobación u observación del jefe → envío a Matrícula (idempotente, reintento cada 15 min); recuperación 10–12 (RA-04); acta rectificatoria solo del jefe con motivo; documentación del token | Commits `5fe0a43`, `52893e2`, `bac7e1b`, `3f3f629`. 91 pruebas. **Prueba de punta a punta en local contra la API real de Matrícula**: actas regular, de recuperación y rectificatoria enviadas; reenvío → «repetida»; mismo código con otra nota → 409; las notas llegaron a Matrícula con su código de acta |
 | 4 | **Fase 6** — reportes (consolidado de notas, carga docente, asistencia por curso) en pantalla, PDF y CSV protegido contra inyección de fórmulas; guía de despliegue Webuzo; paquete de despliegue | Commits `4305021` (reportes) y `f5f8a18` (despliegue). **95 pruebas / 673 aserciones**, Pint sin cambios. Prueba de humo del paquete en modo producción (migraciones, `academico:admin`, `/login` y `/up` 200) |
-| 5 | Paquete del Sistema Académico | `despliegue/sisacademico-deploy.zip` (28 MB), SHA-256 `1bd601d0be670ceff1e82b924ffb240313d3493776af9923c4d695bb2d48e69b`. **Aún no subido** |
+| 5 | Paquete del Sistema Académico | `despliegue/sisacademico-deploy.zip` (28 MB), SHA-256 `0da06ec13173c042c4d29e4e7fe9b52cb33ca2759b7619dcee5e259483c59269` (regenerado tras el análisis de despliegue). **Aún no subido** |
 
-Controles de seguridad del Académico: roles con middleware y políticas (el docente solo ve sus cursos), `throttle` en acciones sensibles, cabeceras de seguridad, auditoría de cada cambio de notas, actas, reportes y descargas, token de la API solo en `.env`, seeder demo bloqueado en producción, `.htaccess` que protege `.env`, `vendor/` y `storage/`.
+Análisis previo al despliegue (`sistema-academico/docs/ANALISIS_DESPLIEGUE.md`, commit `3da4a0c`). Se encontraron y corrigieron dos fallos que habrían impedido el arranque en el hosting:
+- dependencias que exigían PHP 8.4.1, cuando el hosting tiene 8.3: ahora `config.platform.php` es 8.2.0 y las 95 pruebas pasan en PHP 8.3.37;
+- un `.htaccess` en la raíz que causaba un bucle AH00124: se eliminó.
+
+Además, la tarea programada pasó a dos cron directos y se agregó el script `verificar-servidor.php` para la verificación previa.
+
+Controles de seguridad del Académico: roles con middleware y políticas (el docente solo ve sus cursos), `throttle` en acciones sensibles, cabeceras de seguridad, auditoría de cada cambio de notas, actas, reportes y descargas, token de la API solo en `.env`, seeder demo bloqueado en producción, proyecto fuera de `public_html` con la raíz web en `public/`, base de datos y usuario de BD propios, sesiones separadas de Matrícula.
 
