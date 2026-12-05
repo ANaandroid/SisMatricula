@@ -4,6 +4,7 @@ use App\Exceptions\ActaRechazadaException;
 use App\Exceptions\ReglaNegocioException;
 use App\Http\Middleware\ClienteApiActivo;
 use App\Http\Middleware\EnsureUserIsActive;
+use App\Http\Middleware\IpPermitidaApi;
 use App\Http\Middleware\RoleMiddleware;
 use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
@@ -25,6 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'activo' => EnsureUserIsActive::class,
             'abilities' => CheckAbilities::class,
             'cliente_api' => ClienteApiActivo::class,
+            'api_ip' => IpPermitidaApi::class,
         ]);
         $middleware->web(append: [SecurityHeaders::class]);
         $middleware->api(append: [SecurityHeaders::class]);

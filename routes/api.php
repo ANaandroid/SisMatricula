@@ -7,9 +7,9 @@ use Illuminate\Support\Facades\Route;
 
 /*
  | API v1 para el Sistema Académico (RF-29, RF-30). Documentación: docs/API.md.
- | Autenticación: token Sanctum de un ClienteApi («php artisan integracion:token»).
+ | Autenticación: token Sanctum de un ClienteApi («php artisan integracion:token»), solo desde API_IPS_PERMITIDAS.
  */
-Route::prefix('v1')->middleware(['auth:sanctum', 'cliente_api', 'throttle:120,1'])->group(function () {
+Route::prefix('v1')->middleware(['api_ip', 'auth:sanctum', 'cliente_api', 'throttle:120,1'])->group(function () {
     Route::middleware('abilities:catalogos:leer')->group(function () {
         Route::get('/programas', [CatalogoController::class, 'programas']);
         Route::get('/cursos', [CatalogoController::class, 'cursos']);

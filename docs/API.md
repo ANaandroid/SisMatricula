@@ -11,10 +11,20 @@ El Sistema de Matrículas es el **dueño** de programas, cursos, períodos, estu
   php artisan integracion:token "Sistema Académico"
   ```
   Si se ejecuta por cron, el token queda en el log: cópielo al `.env` del Sistema Académico (`MATRICULA_API_TOKEN`) y **borre esa línea del log**.
-- Revocar todos los tokens y desactivar el cliente:
+- **Cada token vence** a los 90 días (`API_TOKEN_DIAS`, o `--dias=N` entre 1 y 365). Ver los vigentes y su vencimiento:
+  ```
+  php artisan integracion:token "Sistema Académico" --listar
+  ```
+- **Rotación** (antes de que venza o si se filtró), sin cortar el servicio:
+  1. `php artisan integracion:token "Sistema Académico"`: crea uno nuevo; el anterior sigue valiendo.
+  2. En el Sistema Académico: el token nuevo en `MATRICULA_API_TOKEN` del `.env` y `php artisan optimize`.
+  3. Probar: botón «Sincronizar» del Académico (o `php artisan academico:sincronizar`).
+  4. `php artisan integracion:token "Sistema Académico" --revocar-anteriores`: queda solo el más reciente.
+- Revocar todos los tokens y desactivar el cliente (emergencia):
   ```
   php artisan integracion:token "Sistema Académico" --revocar
   ```
+- **Lista de IP permitidas:** la API solo responde a `API_IPS_PERMITIDAS` (IP o rangos CIDR separados por comas; en el hosting `127.0.0.1,::1,94.72.119.223`). Se usa la IP real de la conexión, **nunca** `X-Forwarded-For`. Desde otra IP responde 403 antes de mirar el token.
 - Cabeceras de cada petición: `Authorization: Bearer <token>` y `Accept: application/json`.
 - Habilidades del token: `catalogos:leer` (rutas GET) y `actas:enviar` (POST de actas).
 - Límites: 120 peticiones por minuto, y 30 actas por minuto.
@@ -24,9 +34,10 @@ El Sistema de Matrículas es el **dueño** de programas, cursos, períodos, estu
 |---|---|
 | 200 / 201 | Correcto / acta registrada |
 | 401 | Falta el token o no es válido |
-| 403 | El token no tiene la habilidad, o el cliente está desactivado |
+| 401 | (también) el token venció o fue revocado |
+| 403 | IP no permitida, el token no tiene la habilidad, o el cliente está desactivado |
 | 404 | El período no existe |
-| 409 | El código del acta ya se usó con otras notas |
+| 409 | El código del acta ya se usó con otras notas o por otro cliente, o un acta posterior ya corrigió la nota (`errores` por DNI) |
 | 422 | Datos inválidos o regla de negocio (detalle en `message`, `errors` o `errores`) |
 | 429 | Demasiadas peticiones |
 
@@ -83,8 +94,9 @@ Por la Ley N.° 29733 solo se envían los datos que necesita el docente: **sin c
 1. **Todo o nada:** si un DNI no existe, no es del programa del curso, no tiene matrícula confirmada en el período o no lleva ese curso, **no se registra ninguna nota**. La respuesta 422 trae `errores: [{dni, motivo}]`.
 2. **Período cerrado:** no recibe actas (422).
 3. **Idempotente:** reenviar la misma acta (mismo código y mismas notas, en cualquier orden) responde **200** con `repetida: true` y no registra nada de nuevo. Sirve para reintentar si se cortó la conexión.
-4. **El mismo código con otras notas** se rechaza con **409**. Para corregir una nota se envía un **acta rectificatoria con código nuevo**: la última nota recibida reemplaza a la anterior y la corrección queda en la auditoría.
-5. Cada nota pasa por `NotaService::registrar()`, así que se aplican las mismas reglas que al registro manual: aprobado/desaprobado (RB-13), retiro con 5 desaprobados pendientes (RB-11), ficha de notas y repitencia.
+4. **El mismo código con otras notas** se rechaza con **409**. Para corregir una nota se envía un **acta rectificatoria con código nuevo**: la corrección queda en la auditoría. El código de un acta es de quien la envió: otro cliente con el mismo código recibe 409.
+5. **Precedencia:** regular < recuperación < rectificatoria, por estudiante, curso y período. Un acta de menor precedencia que llega después (p. ej. una regular que estaba en cola de reintentos) **no pisa** la nota que ya vino en una recuperación o rectificatoria: el acta entera se rechaza con **409** y `errores: [{dni, motivo}]`. Dos actas del mismo tipo sí se reemplazan (una segunda rectificatoria corrige a la primera). El Sistema Académico además envía las actas de cada curso en el orden en que se emiten.
+6. Cada nota pasa por `NotaService::registrar()`, así que se aplican las mismas reglas que al registro manual: aprobado/desaprobado (RB-13), retiro con 5 desaprobados pendientes (RB-11), ficha de notas y repitencia.
 
 Respuesta **201**:
 ```json

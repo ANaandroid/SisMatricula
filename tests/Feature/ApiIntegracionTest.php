@@ -234,6 +234,46 @@ class ApiIntegracionTest extends TestCase
         $this->assertSame(EstadoEstudiante::RETIRADO, $a->refresh()->estado);
     }
 
+    public function test_solo_entran_las_ip_permitidas_sin_creer_en_x_forwarded_for(): void
+    {
+        $token = $this->token();
+        $this->withToken($token)->getJson('/api/v1/programas')->assertOk(); // 127.0.0.1
+
+        $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.5'])->withToken($token)
+            ->withHeader('X-Forwarded-For', '127.0.0.1')->getJson('/api/v1/programas')
+            ->assertForbidden()->assertJsonPath('message', 'Acceso a la API no permitido desde esta dirección.');
+
+        config(['matriculas.api.ips_permitidas' => ['94.72.119.223', '10.0.0.0/24']]);
+        $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.5'])->withToken($token)->getJson('/api/v1/programas')->assertOk();
+        $this->withServerVariables(['REMOTE_ADDR' => '127.0.0.1'])->withToken($token)->getJson('/api/v1/programas')->assertForbidden();
+    }
+
+    public function test_el_token_vencido_ya_no_sirve(): void
+    {
+        $token = ClienteApi::create(['nombre' => 'Sistema Académico'])->createToken('pruebas', ClienteApi::HABILIDADES, now()->addDays(90))->plainTextToken;
+        $this->withToken($token)->getJson('/api/v1/programas')->assertOk();
+
+        $this->travel(91)->days();
+        $this->app['auth']->forgetGuards();
+        $this->withToken($token)->getJson('/api/v1/programas')->assertUnauthorized();
+    }
+
+    public function test_el_comando_crea_con_vencimiento_y_rota_el_token(): void
+    {
+        $this->artisan('integracion:token')->expectsOutputToContain('Vence el '.now()->addDays(90)->format('Y-m-d'))->assertSuccessful();
+        $this->artisan('integracion:token', ['--dias' => 30])->assertSuccessful();
+        $this->artisan('integracion:token', ['--dias' => 400])->assertFailed();
+
+        $cliente = ClienteApi::firstOrFail();
+        $this->assertSame(2, $cliente->tokens()->count());
+        $this->assertSame(now()->addDays(30)->format('Y-m-d'), $cliente->tokens()->latest('id')->first()->expires_at->format('Y-m-d'));
+
+        $this->artisan('integracion:token', ['--listar' => true])->expectsOutputToContain('en 30 días')->assertSuccessful();
+        $this->artisan('integracion:token', ['--revocar-anteriores' => true])->assertSuccessful();
+        $this->assertSame([$cliente->tokens()->max('id')], $cliente->tokens()->pluck('id')->all());
+        $this->assertTrue($cliente->refresh()->estado);
+    }
+
     public function test_el_comando_crea_y_revoca_el_token(): void
     {
         $this->artisan('integracion:token')->expectsOutputToContain('cópielo ahora')->assertSuccessful();
