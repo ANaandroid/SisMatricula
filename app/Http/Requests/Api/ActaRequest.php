@@ -7,6 +7,7 @@ use Illuminate\Foundation\Http\FormRequest;
 /** RF-30: acta de notas enviada por el Sistema Académico. */
 class ActaRequest extends FormRequest
 {
+    /** En orden de precedencia: una nota de un acta posterior en la lista no la pisa una anterior (ActaService). */
     public const TIPOS = ['regular', 'recuperacion', 'rectificatoria'];
 
     public function authorize(): bool

@@ -6,6 +6,7 @@ use App\Enums\EstadoEstudiante;
 use App\Enums\EstadoPeriodo;
 use App\Enums\OrigenNota;
 use App\Enums\Rol;
+use App\Models\ActaRecibida;
 use App\Models\Auditoria;
 use App\Models\ClienteApi;
 use App\Models\Estudiante;
@@ -131,6 +132,60 @@ class ApiIntegracionTest extends TestCase
         $this->withToken($token)->postJson('/api/v1/actas', ['tipo' => 'rectificatoria'] + $this->acta($esc, [['dni' => $a->dni, 'nota' => 18]], 'ACTA-2026-0001-R1'))
             ->assertCreated();
         $this->assertEquals(18, Nota::where('estudiante_id', $a->id)->where('periodo_id', $esc['actual']->id)->value('nota'));
+    }
+
+    public function test_una_regular_que_llega_despues_de_la_rectificatoria_no_la_pisa(): void
+    {
+        $esc = $this->escenario();
+        $a = $this->matriculado($esc);
+        $b = $this->matriculado($esc);
+        $token = $this->token();
+        $nota = fn ($e) => Nota::where('estudiante_id', $e->id)->where('periodo_id', $esc['actual']->id)->value('nota');
+
+        // La rectificatoria llega primero (p. ej. la regular quedó en cola de reintentos).
+        $this->withToken($token)->postJson('/api/v1/actas', ['tipo' => 'rectificatoria'] + $this->acta($esc, [['dni' => $a->dni, 'nota' => 16]], 'ACTA-2026-0001-R1'))
+            ->assertCreated();
+
+        $this->withToken($token)->postJson('/api/v1/actas', $this->acta($esc, [['dni' => $a->dni, 'nota' => 11], ['dni' => $b->dni, 'nota' => 14]]))
+            ->assertStatus(409)
+            ->assertJsonCount(1, 'errores')
+            ->assertJsonFragment(['dni' => $a->dni, 'motivo' => 'Ya tiene la nota del acta ACTA-2026-0001-R1 (rectificatoria).']);
+
+        $this->assertEquals(16, $nota($a));
+        $this->assertNull($nota($b)); // todo o nada: tampoco se registró la de B
+        $this->assertSame(0, ActaRecibida::where('codigo', 'ACTA-2026-0001')->count());
+
+        // Una segunda rectificatoria sí corrige a la primera.
+        $this->withToken($token)->postJson('/api/v1/actas', ['tipo' => 'rectificatoria'] + $this->acta($esc, [['dni' => $a->dni, 'nota' => 17]], 'ACTA-2026-0001-R2'))
+            ->assertCreated();
+        $this->assertEquals(17, $nota($a));
+    }
+
+    public function test_una_regular_tardia_no_pisa_la_recuperacion_pero_la_rectificatoria_si(): void
+    {
+        $esc = $this->escenario();
+        $a = $this->matriculado($esc);
+        $token = $this->token();
+
+        $this->withToken($token)->postJson('/api/v1/actas', ['tipo' => 'recuperacion'] + $this->acta($esc, [['dni' => $a->dni, 'nota' => 13]], 'ACTA-2026-0001-REC'))
+            ->assertCreated();
+        $this->withToken($token)->postJson('/api/v1/actas', $this->acta($esc, [['dni' => $a->dni, 'nota' => 10]]))->assertStatus(409);
+        $this->withToken($token)->postJson('/api/v1/actas', ['tipo' => 'rectificatoria'] + $this->acta($esc, [['dni' => $a->dni, 'nota' => 14]], 'ACTA-2026-0001-R1'))
+            ->assertCreated();
+
+        $this->assertEquals(14, Nota::where('estudiante_id', $a->id)->where('periodo_id', $esc['actual']->id)->value('nota'));
+    }
+
+    public function test_otro_cliente_no_puede_usar_el_codigo_de_un_acta_ajena(): void
+    {
+        $esc = $this->escenario();
+        $a = $this->matriculado($esc);
+        $acta = $this->acta($esc, [['dni' => $a->dni, 'nota' => 15]]);
+
+        $this->withToken($this->token())->postJson('/api/v1/actas', $acta)->assertCreated();
+        $this->app['auth']->forgetGuards();
+        $this->withToken($this->token(nombre: 'Otro sistema'))->postJson('/api/v1/actas', $acta)
+            ->assertStatus(409)->assertJsonPath('message', fn ($m) => str_contains($m, 'otro sistema'));
     }
 
     public function test_si_un_estudiante_no_corresponde_no_se_registra_ninguna_nota(): void

@@ -6,10 +6,12 @@ use App\Enums\EstadoEstudiante;
 use App\Enums\EstadoMatricula;
 use App\Enums\EstadoPeriodo;
 use App\Exceptions\ActaRechazadaException;
+use App\Http\Requests\Api\ActaRequest;
 use App\Models\ActaRecibida;
 use App\Models\ClienteApi;
 use App\Models\Curso;
 use App\Models\Estudiante;
+use App\Models\Nota;
 use App\Models\Periodo;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +21,9 @@ use Illuminate\Support\Facades\DB;
  * - Todo o nada: si un solo estudiante no corresponde, no se registra ninguna nota.
  * - Idempotente: reenviar la misma acta (mismo código y mismas notas) devuelve el resultado anterior sin
  *   duplicar nada; el mismo código con otras notas se rechaza (una corrección es un acta rectificatoria nueva).
+ * - Precedencia regular < recuperación < rectificatoria por estudiante, curso y período: un acta de menor
+ *   precedencia que llega tarde (p. ej. una regular reintentada) no pisa una nota ya corregida; se rechaza (409).
+ * - El código del acta es de quien la envió: otro cliente con el mismo código recibe 409.
  * - Cada nota pasa por NotaService::registrar(), así se aplican RB-13, RB-11, la auditoría y la ficha de notas.
  */
 class ActaService
@@ -32,7 +37,7 @@ class ActaService
     public function recibir(ClienteApi $cliente, array $datos): array
     {
         $huella = $this->huella($datos);
-        if ($previa = $this->previa($datos['codigo'], $huella)) {
+        if ($previa = $this->previa($cliente, $datos['codigo'], $huella)) {
             return ['acta' => $previa, 'repetida' => true];
         }
 
@@ -52,6 +57,9 @@ class ActaService
                     'curso_id' => $curso->id, 'tipo' => $datos['tipo'], 'total' => count($datos['notas']),
                     'huella' => $huella, 'resultado' => [],
                 ]);
+
+                // Dentro de la transacción: si se rechaza, el acta creada arriba también se deshace.
+                $this->validarPrecedencia($datos, $periodo, $curso, $estudiantes);
 
                 $filas = [];
                 foreach ($datos['notas'] as $fila) {
@@ -73,7 +81,7 @@ class ActaService
             });
         } catch (UniqueConstraintViolationException) {
             // Otra petición registró la misma acta un instante antes.
-            if ($previa = $this->previa($datos['codigo'], $huella)) {
+            if ($previa = $this->previa($cliente, $datos['codigo'], $huella)) {
                 return ['acta' => $previa, 'repetida' => true];
             }
             throw new ActaRechazadaException('No se pudo registrar el acta '.$datos['codigo'].'. Intente de nuevo.', [], 409);
@@ -82,10 +90,13 @@ class ActaService
         return ['acta' => $acta, 'repetida' => false];
     }
 
-    /** Acta ya recibida con este código; si las notas son otras, se rechaza (409). */
-    private function previa(string $codigo, string $huella): ?ActaRecibida
+    /** Acta ya recibida con este código; si es de otro cliente o las notas son otras, se rechaza (409). */
+    private function previa(ClienteApi $cliente, string $codigo, string $huella): ?ActaRecibida
     {
         $previa = ActaRecibida::where('codigo', $codigo)->first();
+        if ($previa && $previa->cliente_api_id !== $cliente->id) {
+            throw new ActaRechazadaException('El código de acta '.$codigo.' ya lo usó otro sistema. Use un código distinto.', [], 409);
+        }
         if ($previa && ! hash_equals($previa->huella, $huella)) {
             throw new ActaRechazadaException('El acta '.$codigo.' ya fue recibida con otras notas. Para corregirla envíe un acta rectificatoria con un código nuevo.', [], 409);
         }
@@ -129,6 +140,44 @@ class ActaService
         }
 
         return $estudiantes->all();
+    }
+
+    /**
+     * Ningún estudiante del acta puede tener ya, en este curso y período, una nota que vino en un acta
+     * de mayor precedencia (regular < recuperación < rectificatoria). Las de igual precedencia sí se
+     * reemplazan: una segunda rectificatoria corrige a la primera.
+     *
+     * @param  array<string, Estudiante>  $estudiantes
+     */
+    private function validarPrecedencia(array $datos, Periodo $periodo, Curso $curso, array $estudiantes): void
+    {
+        $mayores = array_slice(ActaRequest::TIPOS, array_search($datos['tipo'], ActaRequest::TIPOS, true) + 1);
+        if ($mayores === []) {
+            return; // rectificatoria: siempre corrige
+        }
+        $porId = collect($estudiantes)->keyBy('id');
+
+        $superiores = Nota::query()
+            ->join('actas_recibidas', 'actas_recibidas.codigo', '=', 'notas.acta_codigo')
+            ->where('notas.curso_id', $curso->id)
+            ->where('notas.periodo_id', $periodo->id)
+            ->whereIn('notas.estudiante_id', $porId->keys())
+            ->whereIn('actas_recibidas.tipo', $mayores)
+            ->get(['notas.estudiante_id', 'actas_recibidas.codigo', 'actas_recibidas.tipo']);
+
+        if ($superiores->isEmpty()) {
+            return;
+        }
+
+        throw new ActaRechazadaException(
+            'El acta '.$datos['codigo'].' ('.$datos['tipo'].') no se registró: '.$superiores->count()
+            .' estudiante(s) ya tienen una nota de un acta posterior que no se puede reemplazar.',
+            $superiores->map(fn ($n) => [
+                'dni' => $porId[$n->estudiante_id]->dni,
+                'motivo' => 'Ya tiene la nota del acta '.$n->codigo.' ('.$n->tipo.').',
+            ])->values()->all(),
+            409,
+        );
     }
 
     /** Huella del contenido del acta, independiente del orden de las filas y del formato del número. */
