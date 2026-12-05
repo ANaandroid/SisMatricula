@@ -199,13 +199,16 @@ El zip de la act. 6 se eliminó porque su contenido quedó dentro de la act. 7. 
 | 1 | **Confirmar la rotación de las claves** que se compartieron en conversaciones de trabajo: contraseña de MySQL, contraseña del correo y `GEMINI_API_KEY` | Usuario / administrador del hosting |
 | 2 | Confirmar que se **borró el cron de un solo uso** `produccion-v14` | Usuario |
 | 3 | Inscribir el banco de datos personales de estudiantes ante la Autoridad Nacional de Protección de Datos Personales (Ley 29733) | Institución |
-| 4 | Prueba de concurrencia real en MySQL (hasta ahora se probó con SQLite) y prueba de carga | Equipo |
+| 4 | Prueba de concurrencia real y prueba de carga. Desde el 2026-12-05 las suites completas pasan también en MariaDB 11.8 (§14), pero sin concurrencia | Equipo |
 | 5 | Los usuarios y estudiantes creados en la demo en vivo quedan en la base real: desactivarlos o borrarlos si eran de prueba | Usuario |
 | 6 | Plan de pago de Gemini si el cupo gratuito no basta | Institución |
 | 7 | Formato oficial REGISTRA del MINEDU para la exportación (no confirmado) | Institución |
-| 8 | **Subir la actualización 8 de Matrícula** (API v1) y crear el tag `v1.5` | Usuario |
+| 8 | **Subir la actualización 8 de Matrícula** (API v1 + Fase 7: precedencia de actas, IP permitidas y tokens que vencen) con `API_IPS_PERMITIDAS` y `API_TOKEN_DIAS` en el `.env`, y crear el tag `v1.5` | Usuario |
 | 9 | **Desplegar el Sistema Académico** en `academico.navussync.com` con el token de Matrícula (`sistema-academico/docs/DESPLIEGUE.md`, `plan-mejoras.md` §20) y crear el tag `v1.0` de SisAcademico | Usuario |
-| 10 | Prueba de punta a punta **en línea** (sincronizar, cerrar un acta y verla llegar a Matrícula); hasta ahora solo se probó en local | Usuario / equipo |
+| 10 | Prueba de punta a punta **en línea** (sincronizar, cerrar un acta y verla llegar a Matrícula). En local ya se probó en MariaDB (§14) | Usuario / equipo |
+| 11 | **Rotar el token de la API antes de que venza** (90 días) con el procedimiento de `docs/API.md` | Administrador |
+| 12 | Prueba de restauración del respaldo del Académico (`respaldo:probar`) al instalar y una vez al mes | Administrador |
+| 13 | Para después del despliegue (recomendado por el profesional): monitor externo de `/up` y de los certificados, healthchecks de los cron, `LOG_LEVEL=warning`, revisión semanal de la auditoría. A futuro, cuenta separada o VPS si Matrícula se vuelve crítica | Equipo |
 
 ---
 
@@ -252,4 +255,24 @@ Análisis previo al despliegue (`sistema-academico/docs/ANALISIS_DESPLIEGUE.md`,
 Además, la tarea programada pasó a dos cron directos y se agregó el script `verificar-servidor.php` para la verificación previa.
 
 Controles de seguridad del Académico: roles con middleware y políticas (el docente solo ve sus cursos), `throttle` en acciones sensibles, cabeceras de seguridad, auditoría de cada cambio de notas, actas, reportes y descargas, token de la API solo en `.env`, seeder demo bloqueado en producción, proyecto fuera de `public_html` con la raíz web en `public/`, base de datos y usuario de BD propios, sesiones separadas de Matrícula.
+
+## 14. Fase 7: endurecimiento antes del despliegue (2026-12-05)
+
+Un profesional revisó el plan de despliegue el 2026-12-03 y aprobó la arquitectura, pero pidió corregir 9 puntos antes de subir nada. Todos se verificaron en el código y eran ciertos. El usuario confirmó los cambios el 2026-12-05.
+
+| # | Corrección | Commits / evidencia |
+|---|---|---|
+| 7.1 | **Orden de actas.** Matrícula aplica la precedencia regular < recuperación < rectificatoria por estudiante, curso y período: un acta de menor precedencia que llega tarde se rechaza entera (409) y ya no pisa una nota corregida. El Académico no emite actas nuevas con una anterior sin enviar y las envía en orden | Matrícula `43899fd`, Académico `585c729` |
+| 7.2 | El código de un acta pertenece al cliente que la envió: otro cliente con el mismo código recibe 409 | Matrícula `43899fd` |
+| 7.3 | **API:** solo IP de `API_IPS_PERMITIDAS` (con `REMOTE_ADDR`, nunca `X-Forwarded-For`); tokens que vencen (90 días) con `--listar` y `--revocar-anteriores` para rotarlos sin cortar el servicio | Matrícula `dceee02`. **Corrección `3b3aafb`:** al probar con un servidor real (7.8) se vio que, sin token, una IP ajena recibía 401 en vez de 403, porque Laravel adelanta `Authenticate` por prioridad. Ahora el filtro de IP va primero |
+| 7.4 | Respaldo diario del Académico (SQL comprimido + sílabos), copia por correo, aviso si falla y **prueba de restauración** en otra base (`respaldo:probar`) | Académico `1b70bfe` |
+| 7.5 | Reintentos de envío con espera creciente (15 min → 6 h), máximo 12 intentos, candado global y aviso por correo al jefe y al administrador | Académico `9a96bab` |
+| 7.6 | La paginación falla con un mensaje en lugar de cortar en silencio; el padrón del curso se actualiza antes de cerrar las notas; sincronización cada 6 h durante la matrícula | Académico `23317ce` |
+| 7.7 | Cron de un solo uso seguros: `&&`, candado con `mkdir`, `migrate --pretend` antes de migrar y `--isolated` solo en actualizaciones (comprobado que falla en la primera instalación) | Académico `8210f24` (guías) |
+| 7.8 | Verificación del servidor por URL pública y por 127.0.0.1 (`CURLOPT_RESOLVE`). **Prueba de punta a punta en MariaDB 11.8** con las bases `staging_*`: suites completas en SQLite y MariaDB, sincronización, cierre, aprobación, envío, reenvío idempotente, rectificatoria, regular tardía → 409, respaldo y restauración, reintento con Matrícula apagada, IP no permitida → 403 con un token válido | Académico `3cdbf89`, `f36a2bb`; Matrícula `29790c2`. Script `sistema-academico/scripts/prueba-punta-a-punta.php` |
+| 7.9 | Paquetes regenerados y este registro | Ver §14.1 |
+
+Pruebas al cierre de la Fase 7: **Matrícula 111 y Académico 112**, en SQLite y en MariaDB. Pint sin cambios.
+
+Quedan para después, según lo acordado: respaldos cifrados fuera del hosting con retención 7/4/12, y staging en el hosting si el plan lo permite.
 
