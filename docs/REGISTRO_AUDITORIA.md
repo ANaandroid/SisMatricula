@@ -270,9 +270,22 @@ Un profesional revisó el plan de despliegue el 2026-12-03 y aprobó la arquitec
 | 7.6 | La paginación falla con un mensaje en lugar de cortar en silencio; el padrón del curso se actualiza antes de cerrar las notas; sincronización cada 6 h durante la matrícula | Académico `23317ce` |
 | 7.7 | Cron de un solo uso seguros: `&&`, candado con `mkdir`, `migrate --pretend` antes de migrar y `--isolated` solo en actualizaciones (comprobado que falla en la primera instalación) | Académico `8210f24` (guías) |
 | 7.8 | Verificación del servidor por URL pública y por 127.0.0.1 (`CURLOPT_RESOLVE`). **Prueba de punta a punta en MariaDB 11.8** con las bases `staging_*`: suites completas en SQLite y MariaDB, sincronización, cierre, aprobación, envío, reenvío idempotente, rectificatoria, regular tardía → 409, respaldo y restauración, reintento con Matrícula apagada, IP no permitida → 403 con un token válido | Académico `3cdbf89`, `f36a2bb`; Matrícula `29790c2`. Script `sistema-academico/scripts/prueba-punta-a-punta.php` |
-| 7.9 | Paquetes regenerados y este registro | Ver §14.1 |
+| 7.9 | Paquetes regenerados y este registro. Al simular la actualización en modo producción se encontró que `migrate --pretend` necesita `--force` (sin él, el cron se cancela); se corrigieron las guías | Ver §14.1; Académico `ad8c6aa` |
 
 Pruebas al cierre de la Fase 7: **Matrícula 111 y Académico 112**, en SQLite y en MariaDB. Pint sin cambios.
+
+### 14.1 Paquetes de la Fase 7 (2026-12-05, **aún no subidos**)
+
+| Paquete | Contenido | SHA-256 |
+|---|---|---|
+| `despliegue/sismatricula-actualizacion-8.zip` (27,6 MB) | 34 archivos cambiados desde v1.4 (`b42fd24`) hasta `74dfb44`, sin `tests/`, más `vendor/` sin dependencias de desarrollo (Sanctum) | `5d07aa3d13a4cc0a9e5e3ed2a9b7936641fa0acb36e4fe24b2a1b8de4f1d5ce0` |
+| `despliegue/sisacademico-deploy.zip` (29,1 MB) | Académico en `ad8c6aa`, sin `tests/`, `.env`, bases locales ni el script de punta a punta | `8fb1b0f9ad29751a8b351217fbb92ff00d19855f68bbe9b78037c23fbae597d5` |
+| `despliegue/verificar-servidor.php` | Verificación previa del hosting | `935beb22fe49775e8b47a422b3f89cdba5f345010c36f8a203d9c26ef6343a79` |
+
+Comprobaciones de los paquetes, en MariaDB 11.8 y en modo producción, siguiendo las guías al pie de la letra:
+- **Actualización 8:** se instaló la v1.4, se extrajo el zip encima y se usaron los cron de la guía. «Revisar» muestra solo el SQL de las migraciones `000016` y `000017`, sin `drop`, y no cambia nada; «aplicar» migra y optimiza; el cron no se repite. Después: `/login` y `/up` 200, API sin token → 401, desde otra IP → 403, `/.env` → 404, token creado por cron (vence en 90 días) → 200. Sin errores en el log.
+- **Académico:** primera instalación con el cron de la guía. 16 migraciones, administrador creado; `/login` y `/up` 200; `/.env` y el log → 404; `respaldo:crear` y `respaldo:probar` → «Restauración comprobada».
+- Las dos dependencias exigen PHP ≥ 8.2 (`platform_check.php`), compatible con el PHP 8.3 del hosting. No se pudo repetir la prueba en un contenedor PHP 8.3 porque Docker no estaba disponible; el `composer.lock` de Matrícula no cambió desde la act. 8 original.
 
 Quedan para después, según lo acordado: respaldos cifrados fuera del hosting con retención 7/4/12, y staging en el hosting si el plan lo permite.
 
