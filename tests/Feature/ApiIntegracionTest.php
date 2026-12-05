@@ -241,7 +241,12 @@ class ApiIntegracionTest extends TestCase
 
         $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.5'])->withToken($token)
             ->withHeader('X-Forwarded-For', '127.0.0.1')->getJson('/api/v1/programas')
-            ->assertForbidden()->assertJsonPath('message', 'Acceso a la API no permitido desde esta dirección.');
+            ->assertForbidden()->assertJsonPath('message', 'Acceso a la API no permitido desde esta dirección (10.0.0.5).');
+
+        // Sin token y desde otra IP: 403 antes de mirar credenciales (no 401).
+        $this->app['auth']->forgetGuards(); // si no, el guard recuerda al cliente de la petición anterior
+        $this->flushHeaders(); // y withToken() sigue mandando el token
+        $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.5'])->getJson('/api/v1/programas')->assertForbidden();
 
         config(['matriculas.api.ips_permitidas' => ['94.72.119.223', '10.0.0.0/24']]);
         $this->withServerVariables(['REMOTE_ADDR' => '10.0.0.5'])->withToken($token)->getJson('/api/v1/programas')->assertOk();

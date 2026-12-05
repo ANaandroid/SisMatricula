@@ -20,7 +20,8 @@ class IpPermitidaApi
         $permitidas = config('matriculas.api.ips_permitidas');
 
         if ($ip === '' || $permitidas === [] || ! IpUtils::checkIp($ip, $permitidas)) {
-            return response()->json(['message' => 'Acceso a la API no permitido desde esta dirección.'], 403);
+            // Se le dice su propia IP (no es un secreto para quien llama): así se sabe cuál agregar a la lista.
+            return response()->json(['message' => "Acceso a la API no permitido desde esta dirección ({$ip})."], 403);
         }
 
         return $next($request);

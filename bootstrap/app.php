@@ -7,6 +7,7 @@ use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\IpPermitidaApi;
 use App\Http\Middleware\RoleMiddleware;
 use App\Http\Middleware\SecurityHeaders;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -28,6 +29,9 @@ return Application::configure(basePath: dirname(__DIR__))
             'cliente_api' => ClienteApiActivo::class,
             'api_ip' => IpPermitidaApi::class,
         ]);
+        // Fase 7.3: la lista de IP va antes que la autenticación. Laravel ordena «Authenticate» por prioridad y,
+        // sin esto, una IP ajena recibía 401 (y podía probar tokens) en lugar de 403.
+        $middleware->prependToPriorityList(AuthenticatesRequests::class, IpPermitidaApi::class);
         $middleware->web(append: [SecurityHeaders::class]);
         $middleware->api(append: [SecurityHeaders::class]);
         $middleware->redirectGuestsTo(fn (Request $request) => $request->is('api/*') ? null : route('login'));
