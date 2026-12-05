@@ -6,6 +6,7 @@ use App\Mail\RespaldoBaseDatos;
 use App\Models\User;
 use App\Services\RespaldoService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
@@ -37,11 +38,14 @@ class RespaldoTest extends TestCase
         $ruta = app(RespaldoService::class)->respaldarBaseDeDatos();
         $sql = gzdecode(file_get_contents($ruta));
 
-        $this->assertStringContainsString('CREATE TABLE "users"', $sql);
+        $sqlite = DB::getDriverName() === 'sqlite';
+        $q = fn (string $t) => $sqlite ? "\"{$t}\"" : "`{$t}`";
+        $this->assertStringContainsString('CREATE TABLE '.$q('users'), $sql);
         $this->assertStringContainsString("'respaldo@iestp.test'", $sql);
-        $this->assertStringContainsString("'O''Brien \"Prueba\"'", $sql); // comillas escapadas
-        $this->assertStringContainsString('CREATE TABLE "sessions"', $sql);
-        $this->assertStringNotContainsString('INSERT INTO "sessions"', $sql);
+        // Comillas escapadas según el motor (SQLite duplica la comilla; MariaDB usa barra invertida).
+        $this->assertStringContainsString($sqlite ? "'O''Brien \"Prueba\"'" : "'O\\'Brien \\\"Prueba\\\"'", $sql);
+        $this->assertStringContainsString('CREATE TABLE '.$q('sessions'), $sql);
+        $this->assertStringNotContainsString('INSERT INTO '.$q('sessions'), $sql);
     }
 
     public function test_comando_respalda_rota_y_envia_copia(): void
