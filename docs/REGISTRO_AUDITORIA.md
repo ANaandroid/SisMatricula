@@ -274,7 +274,7 @@ Un profesional revisó el plan de despliegue el 2026-12-03 y aprobó la arquitec
 
 Pruebas al cierre de la Fase 7: **Matrícula 111 y Académico 112**, en SQLite y en MariaDB. Pint sin cambios.
 
-### 14.1 Paquetes de la Fase 7 (2026-12-05, **aún no subidos**)
+### 14.1 Paquetes de la Fase 7 (2026-12-05, **desplegados en producción el mismo día**)
 
 | Paquete | Contenido | SHA-256 |
 |---|---|---|
