@@ -24,9 +24,9 @@ class DatosPagoTest extends TestCase
     {
         Storage::fake('local');
         $admin = User::factory()->rol(Rol::ADMIN)->create();
-        $this->actingAs($admin)->get('/configuracion/pagos')->assertOk()->assertSee('986621422');
+        $this->actingAs($admin)->get('/configuracion/pagos')->assertOk()->assertSee('900000000');
         $this->put('/configuracion/pagos', [
-            'yape_numero' => '986621422',
+            'yape_numero' => '900000000',
             'yape_titular' => 'Caja IESTP',
             'pago_qr' => UploadedFile::fake()->create('qr.png', 50, 'image/png'),
         ])->assertSessionHas('success');
@@ -36,7 +36,7 @@ class DatosPagoTest extends TestCase
 
         [$est, $m] = $this->matriculaPendiente();
         $this->actingAs($est->user)->get("/pagos/create/{$m->id}")
-            ->assertOk()->assertSee('986 621 422')->assertSee('Caja IESTP')->assertSee($est->dni);
+            ->assertOk()->assertSee('900 000 000')->assertSee('Caja IESTP')->assertSee($est->dni);
         $this->get('/pagos/qr')->assertOk();
     }
 

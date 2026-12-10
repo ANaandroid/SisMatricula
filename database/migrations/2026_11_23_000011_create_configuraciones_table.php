@@ -17,7 +17,7 @@ return new class extends Migration
         });
 
         DB::table('configuraciones')->insert([
-            ['clave' => 'yape_numero', 'valor' => '986621422', 'created_at' => now(), 'updated_at' => now()],
+            ['clave' => 'yape_numero', 'valor' => '900000000', 'created_at' => now(), 'updated_at' => now()],
         ]);
 
         Schema::table('pagos', function (Blueprint $table) {

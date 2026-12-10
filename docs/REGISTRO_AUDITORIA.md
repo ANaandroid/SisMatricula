@@ -14,8 +14,8 @@
 | Tecnología | Laravel 12, PHP 8.3, MySQL 8, AdminLTE 4, laravel-dompdf, PHPUnit 11.5 |
 | URL en producción | https://matriculas.navussync.com |
 | Hosting | Webuzo (sin terminal: los comandos se ejecutan con cron de un solo uso) |
-| Ruta del proyecto en el servidor | `/home/sep03navu0126d/sismatricula` (raíz web: `public/`) |
-| Base de datos | `sep03navu0126d_matriculas` |
+| Ruta del proyecto en el servidor | `/home/USUARIO/sismatricula` (raíz web: `public/`) |
+| Base de datos | `USUARIO_matriculas` |
 | Repositorio | `github.com/ANaandroid/SisMatricula` (privado desde 2026-12-01) |
 | Integrantes | Huamanquispe Apaza Melissa · Suni Merma Roly Joseph |
 | Docente | Ing. Quirita Llasa Juan Carlos |
@@ -89,7 +89,7 @@ Procedimiento estándar de cada actualización:
 | `actualizacion-4.zip` | act. 3 | 2026-12-01 | `add_indices_rendimiento`; `optimize` | Confirmado OK por el usuario → tag `v1.3` |
 | `actualizacion-7.zip` (incluye act. 5 y 6) | v1.3 | 2026-12-02 | 000014 `matriculas.montos`, 000015 `users.asistente_consentido_at`; `optimize`; `sistema:produccion` | Revisión en línea confirmada por el usuario el 2026-12-02 → tag `v1.4` |
 
-Cron combinado de la act. 7 (log `storage/logs/produccion-v14.log`): `optimize:clear` → `migrate --force` → `optimize` → `sistema:produccion --correo=iestpespinar@navussync.com --confirmar`.
+Cron combinado de la act. 7 (log `storage/logs/produccion-v14.log`): `optimize:clear` → `migrate --force` → `optimize` → `sistema:produccion --correo=CORREO_ADMIN --confirmar`.
 
 `.env` del servidor para la v1.4: `APP_ENV=production`, `APP_DEBUG=false`, `DEMO_PERMITIDA=false`, `ASISTENTE_LIMITE_DIARIO=10`, `ASISTENTE_LIMITE_GLOBAL=60`, `CONSERVAR_VOUCHERS_ANIOS=5`, `CORREO_EN_COLA=false`.
 
@@ -123,7 +123,7 @@ Una revisión independiente del sistema publicado dio estas notas (sobre 10): se
 
 ## 6. Paso a producción real (2026-12-02)
 
-- **Decisión del usuario:** borrar todos los datos de prueba y conservar solo los catálogos (programas, cursos y datos de pago). El asistente se mantiene, con consentimiento. El Administrador real es `iestpespinar@navussync.com`.
+- **Decisión del usuario:** borrar todos los datos de prueba y conservar solo los catálogos (programas, cursos y datos de pago). El asistente se mantiene, con consentimiento. El Administrador real es `CORREO_ADMIN`.
 - **Comando** `php artisan sistema:produccion --correo=… --confirmar` (commit `2949f9e`):
   1. Respaldo previo de la base de datos y de los archivos. Si falla, no borra nada.
   2. En una transacción vacía `auditoria`, `pagos`, `matricula_detalles`, `matriculas`, `fichas_notas`, `notas`, `estudiantes`, `periodos`, `sessions`, `password_reset_tokens` y `users`.
@@ -183,11 +183,11 @@ El zip de la act. 6 se eliminó porque su contenido quedó dentro de la act. 7. 
 
 | Fecha | Decisión |
 |---|---|
-| 2026-11-23 | Asistente con Google Gemini (no Claude); Yape como medio de pago; correos al correo personal del alumno desde `iestpespinar@navussync.com`; firma de la ficha a nombre de «Secretaría Académica» |
+| 2026-11-23 | Asistente con Google Gemini (no Claude); Yape como medio de pago; correos al correo personal del alumno desde `CORREO_ADMIN`; firma de la ficha a nombre de «Secretaría Académica» |
 | 2026-11-24 | Repitencia agregada a matrícula pagada pagando solo la repitencia (RF-27/RB-18) |
 | 2026-11-25 | Rediseño completo de la interfaz; carátula del informe con escudo del IESTP y logo APSTI |
 | 2026-12-01 | Repositorio de GitHub privado; ingresante = ciclo 1 (RB-03); avance de ciclo al cerrar el período con vista previa (RB-19) |
-| 2026-12-02 | Aplicar toda la auditoría externa; pasar a **producción real** borrando todo menos los catálogos; Administrador real `iestpespinar@navussync.com` |
+| 2026-12-02 | Aplicar toda la auditoría externa; pasar a **producción real** borrando todo menos los catálogos; Administrador real `CORREO_ADMIN` |
 | 2026-12-02 | Demo en vivo de la sustentación **solo con la cuenta del Administrador**: crear usuarios de Secretaría y Tesorería y registrar estudiantes, y mostrar el modo oscuro |
 
 ---
